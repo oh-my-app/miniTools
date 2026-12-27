@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import SentrySwift
 @testable import MiniTools
@@ -80,6 +81,15 @@ final class SentryConfigurationTests: XCTestCase {
         }
     }
 
+    func testPastedConfigurationIsExcludedFromClipboardHistory() {
+        let text = "SENTRY_DSN=" + fakeInput
+        let result = ClipboardHistoryCaptureService.read(
+            items: [0], types: { _ in [.string] },
+            string: { _, _ in text }, data: { _, _ in Data(text.utf8) }
+        )
+        guard case .ignored = result else { return XCTFail("Monitoring credentials must not enter history") }
+    }
+
     @MainActor
     func testOptInStopAndKillSwitchAreIdempotent() {
         var calls: [String] = []
@@ -87,9 +97,11 @@ final class SentryConfigurationTests: XCTestCase {
                                        stop: { calls.append("stop") })
         monitor.enable(configuration([:]))
         XCTAssertEqual(monitor.status, .off)
-        monitor.enable(configuration(["SENTRY_DSN": fakeInput, "SENTRY_DISABLED": "1"]))
-        XCTAssertEqual(monitor.status, .disabled)
-        monitor.startForSession(fakeInput)
+        let blocked = SentryMonitoring(start: { _ in calls.append("blocked"); return true })
+        blocked.enable(configuration(["SENTRY_DSN": fakeInput, "SENTRY_DISABLED": "1"]))
+        XCTAssertEqual(blocked.status, .disabled)
+        blocked.startForSession(fakeInput)
+        blocked.enable(configuration(["SENTRY_DSN": fakeInput]))
         XCTAssertTrue(calls.isEmpty)
         let valid = configuration(["SENTRY_DSN": fakeInput])
         monitor.enable(valid)
@@ -173,7 +185,7 @@ final class SentryConfigurationTests: XCTestCase {
         XCTAssertEqual(filtered.exceptions?.first?.value, "ClipboardHistorySave")
     }
 
-    // Only an explicitly dispatched CI probe supplies a loopback receiver.
+    // Only the separate CI probe supplies a loopback receiver.
     @MainActor
     func testSDKProbe() throws {
         let env = ProcessInfo.processInfo.environment
@@ -194,10 +206,9 @@ final class SentryConfigurationTests: XCTestCase {
         event.message = SentryMessage(formatted: "PRIVATE_CANARY")
         event.user = User(userId: "PRIVATE_CANARY")
         event.tags?["source"] = "PRIVATE_CANARY"
-        let trace = try XCTUnwrap(MiniToolsTelemetry.begin("ClipboardProcessing"))
-        trace.setTag(value: "true", key: "sentry_test")
+        let finishTrace = try XCTUnwrap(MiniToolsTelemetry.begin("ClipboardProcessing", test: true))
         SentrySDK.capture(event: event)
-        trace.finish()
+        finishTrace()
         SentrySDK.endSession()
         SentrySDK.flush(timeout: 10)
     }

@@ -40,7 +40,10 @@ def receipt(items, release):
             if item["attrs"]["release"] != release or item["attrs"]["environment"] != "staging":
                 raise ValueError("Unexpected session metadata")
             # A session's distinct installation ID never belongs in the receipt.
-            output["session_" + item["status"]] = {
+            key = "session_" + item["status"]
+            if key == "session_ok" and not item.get("init"):
+                continue
+            output[key] = {
                 k: item[k] for k in ("sid", "started", "timestamp", "status", "errors", "init",
                                      "seq", "duration", "attrs") if k in item
             }
@@ -68,7 +71,7 @@ def receipt(items, release):
 
 def main():
     version = plistlib.loads(Path("Support/Info.plist").read_bytes())["CFBundleShortVersionString"]
-    release = f"com.omzcj.minitools@{version}-ci.{os.environ['GITHUB_SHA'][:12]}"
+    release = f"com.omzcj.minitools@{version}-ci.{os.environ['SOURCE_SHA'][:12]}"
     with HTTPServer(("127.0.0.1", 0), Receiver) as server, tempfile.TemporaryDirectory() as cache:
         server.items = []
         Thread(target=server.serve_forever, daemon=True).start()

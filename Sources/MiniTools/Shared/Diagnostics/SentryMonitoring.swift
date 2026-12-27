@@ -29,24 +29,23 @@ final class SentryMonitoring: ObservableObject {
     }
 
     func startAtLaunch() {
-        let configuration = MiniToolsSentryConfiguration.from()
+        var environment = ProcessInfo.processInfo.environment
+        environment["SENTRY_DSN"] = getenv("SENTRY_DSN").map { String(cString: $0) }
         // Do not forward the launch credential to child processes.
         unsetenv("SENTRY_DSN")
-        enable(configuration)
+        enable(.from(environment: environment))
     }
 
     func startForSession(_ input: String) {
-        guard status != .disabled, !isActive, !input.contains("\0") else { return }
-        // Consume the explicit injection immediately, before starting any SDK work.
-        guard setenv("SENTRY_DSN", input, 1) == 0 else {
-            status = .unavailable
-            return
-        }
-        startAtLaunch()
+        guard status != .disabled, !isActive else { return }
+        // Scope the explicit injection to this call, never to launchd or future child processes.
+        var environment = ProcessInfo.processInfo.environment
+        environment["SENTRY_DSN"] = input
+        enable(.from(environment: environment))
     }
 
     func enable(_ configuration: MiniToolsSentryConfiguration) {
-        guard !isActive else { return }
+        guard !isActive, status != .disabled else { return }
         if configuration.disabled { status = .disabled }
         else if configuration.invalid { status = .invalid }
         else if configuration.dsn == nil { status = .off }

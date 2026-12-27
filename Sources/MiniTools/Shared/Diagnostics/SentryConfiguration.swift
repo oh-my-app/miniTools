@@ -11,6 +11,14 @@ struct MiniToolsSentryConfiguration: Sendable {
     let tracesSampleRate = 0.05
 
     static let environments = ["production", "staging", "development", "test"]
+    private static var dsnPattern: Regex<Substring> {
+        /https:\/\/[a-zA-Z0-9]+@o[0-9]+\.ingest(?:\.[a-z0-9-]+)?\.sentry\.io\/[0-9]+/
+    }
+
+    static func containsDSN(_ value: String) -> Bool {
+        value.contains(".sentry.io/") && value.contains(dsnPattern)
+    }
+
     static func validRelease(_ value: String) -> Bool {
         value.wholeMatch(of: /com\.omzcj\.minitools@[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{1,8}(-ci\.[0-9a-f]{12})?/) != nil
     }
@@ -20,9 +28,7 @@ struct MiniToolsSentryConfiguration: Sendable {
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Self {
         let supplied = firstNonEmpty(environment["SENTRY_DSN"])
-        let validDSN = supplied?.wholeMatch(
-            of: /https:\/\/[a-zA-Z0-9]+@o[0-9]+\.ingest(\.[a-z0-9-]+)?\.sentry\.io\/[0-9]+/
-        ) != nil
+        let validDSN = supplied?.wholeMatch(of: dsnPattern) != nil
         let name = firstNonEmpty(environment["SENTRY_ENVIRONMENT"]) ?? "production"
         let version = (info["CFBundleShortVersionString"] as? String) ?? "unknown"
         let release = firstNonEmpty(environment["SENTRY_RELEASE"]) ?? "com.omzcj.minitools@\(version)"

@@ -28,10 +28,16 @@ enum MiniToolsTelemetry {
         SentrySDK.capture(event: failure.event())
     }
 
-    static func begin(_ stage: StaticString) -> (any Span)? {
+    static func begin(_ stage: StaticString, test: Bool = false) -> (() -> Void)? {
         guard SentrySDK.isEnabled, let operation = Operation(rawValue: stage.description) else { return nil }
-        return SentrySDK.startTransaction(name: operation.rawValue, operation: "minitools.task",
-                                          bindToScope: false)
+        let trace = SentrySDK.startTransaction(name: operation.rawValue, operation: "minitools.task",
+                                               bindToScope: false)
+        if test { trace.setTag(value: "true", key: "sentry_test") }
+        return {
+            // Cocoa merges root span data (including the thread name) after beforeSend.
+            for key in trace.data.keys { trace.removeData(key: key) }
+            trace.finish()
+        }
     }
 
     static func scrub(_ event: Event, environment: String, release: String) -> Event? {
@@ -75,6 +81,11 @@ enum MiniToolsTelemetry {
         event.fingerprint = test ? ["minitools-sdk-smoke"] : nil
         event.tags = tags
         event.dist = nil
+        if event.level != .fatal {
+            event.threads = nil
+            event.debugMeta = nil
+            event.stacktrace = nil
+        }
         // A crash can be sent on the first launch after an update.
         if event.level != .fatal || !MiniToolsSentryConfiguration.validRelease(event.releaseName ?? "") {
             event.releaseName = release

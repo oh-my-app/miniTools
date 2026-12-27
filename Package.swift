@@ -55,7 +55,10 @@ let package = Package(
         ),
         .testTarget(
             name: "MiniToolsTests",
-            dependencies: ["MiniTools", "MiniToolsPowerSupport"],
+            dependencies: [
+                "MiniTools", "MiniToolsPowerSupport",
+                .product(name: "SentrySPM", package: "sentry-cocoa")
+            ],
             path: "Tests/MiniToolsTests"
         )
     ],

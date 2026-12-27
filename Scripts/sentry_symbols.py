@@ -8,6 +8,7 @@ import plistlib
 import re
 import subprocess
 import tempfile
+import uuid
 import zipfile
 
 NAMES = ("MiniTools", "MiniToolsPowerHelper")
@@ -25,7 +26,7 @@ def debug_id(path):
     output = subprocess.check_output(["dwarfdump", "--uuid", path], text=True)
     match = re.fullmatch(r"UUID: ([0-9a-fA-F-]{36}) \(arm64\) .+", output.strip())
     require(match, "Expected exactly one arm64 image")
-    return match[1].lower()
+    return str(uuid.UUID(match[1]))
 
 
 def verify_images(binaries, symbols):
@@ -34,6 +35,8 @@ def verify_images(binaries, symbols):
         dwarf = symbols / f"{name}.dSYM/Contents/Resources/DWARF/{name}"
         image = debug_id(binaries / name)
         require(image == debug_id(dwarf), f"{name} dSYM mismatch")
+        sections = subprocess.check_output(["otool", "-l", dwarf], text=True)
+        require(re.search(r"sectname __debug_info\s", sections), f"{name} lacks DWARF debug info")
         require(image not in identities.values(), "Duplicate image UUID")
         identities[name] = image
         print(f"Verified {name} arm64 {image}")
@@ -82,15 +85,10 @@ def upload(symbols, identities, token):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--symbols", type=Path, required=True)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--archive", type=Path)
-    mode.add_argument("--probe-binaries", type=Path)
+    parser.add_argument("--archive", type=Path, required=True)
     args = parser.parse_args()
     token = os.environ.pop("SENTRY_AUTH_TOKEN", None)
-    if args.archive:
-        identities = verify_zip(args.archive, args.symbols, os.environ["VERSION"])
-    else:
-        identities = verify_images(args.probe_binaries, args.symbols)
+    identities = verify_zip(args.archive, args.symbols, os.environ["VERSION"])
     (args.symbols / "debug-ids.json").write_text(json.dumps(identities, sort_keys=True) + "\n")
     upload(args.symbols, identities, token)
 
