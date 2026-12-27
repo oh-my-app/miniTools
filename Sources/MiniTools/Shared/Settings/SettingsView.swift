@@ -34,7 +34,7 @@ private enum SettingsCategory: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .general:
-            "配置登录启动、查看授权状态和当前版本。"
+            "配置登录启动与可选诊断，查看授权状态和当前版本。"
         case .encodingTools:
             "配置编码与转换面板快捷键和 JPEG 压缩质量。"
         case .clipboardHistory:
@@ -229,6 +229,7 @@ private struct SettingsCategoryDetail: View {
         }
 
         GeneralAuthorizationSettingsView()
+        MonitoringSettingsSection()
 
         Section("版本") {
             LabeledContent(

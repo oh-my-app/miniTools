@@ -7,6 +7,11 @@ on:
       - master
   pull_request:
   workflow_dispatch:
+    inputs:
+      sentry_probe:
+        description: Verify Cocoa SDK on loopback and arm64 symbols without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,3 +32,24 @@ jobs:
 
       - name: Validate and test source on macOS
         run: bash Scripts/ci-check.sh
+      - name: Verify synthetic SDK payloads and build both arm64 executables
+        if: github.event_name == 'workflow_dispatch' && inputs.sentry_probe
+        run: |
+          set -euo pipefail
+          python3 Scripts/sentry_probe.py
+          args=(-c release --triple arm64-apple-macosx26.0 -Xswiftc -g)
+          swift build "${args[@]}"
+          bin=$(swift build "${args[@]}" --show-bin-path)
+          mkdir -p dist/probe/symbols
+          for name in MiniTools MiniToolsPowerHelper; do
+            dsymutil "$bin/$name" -o "dist/probe/symbols/$name.dSYM"
+          done
+          python3 Scripts/sentry_symbols.py --probe-binaries "$bin" --symbols dist/probe/symbols
+      - name: Retain only sanitized SDK receipts and test symbols
+        if: github.event_name == 'workflow_dispatch' && inputs.sentry_probe
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: sdk-probe-${{ github.sha }}
+          path: dist/probe
+          retention-days: 1
+          if-no-files-found: error

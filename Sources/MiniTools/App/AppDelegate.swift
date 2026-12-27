@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        MiniToolsSentryConfiguration.from().start()
+        SentryMonitoring.shared.startAtLaunch()
         appController = AppController(applicationContext: applicationContext)
         appController?.start()
     }
@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         appController?.stop()
+        SentryMonitoring.shared.disable()
     }
 
     func showSettings() {

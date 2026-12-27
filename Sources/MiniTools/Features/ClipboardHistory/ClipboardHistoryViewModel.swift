@@ -120,6 +120,7 @@ final class ClipboardHistoryViewModel: ObservableObject {
             replaceItems(loaded)
             await loadVisiblePreviews()
         } catch {
+            MiniToolsTelemetry.report(.historyRead, unlessCancelled: error)
             message = error.localizedDescription
         }
     }
@@ -151,6 +152,7 @@ final class ClipboardHistoryViewModel: ObservableObject {
                 fileURLs[saved.id] = try await store.fileURLs(for: saved)
             }
         } catch {
+            MiniToolsTelemetry.report(.historySave, unlessCancelled: error)
             message = error.localizedDescription
         }
     }
