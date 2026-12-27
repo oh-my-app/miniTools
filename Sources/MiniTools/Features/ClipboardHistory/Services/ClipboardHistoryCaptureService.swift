@@ -99,6 +99,11 @@ enum ClipboardHistoryCaptureService {
                 let fallback = type == .string ? savedText[itemIndex].map { Data($0.utf8) } : nil
                 guard let data = rawData.flatMap({ $0.isEmpty ? nil : $0 }) ?? fallback,
                       !data.isEmpty else { continue }
+                if (type == .string || type == .html || type == .rtf),
+                   data.range(of: Data(".sentry.io/".utf8)) != nil,
+                   MiniToolsSentryConfiguration.containsDSN(String(decoding: data, as: UTF8.self)) {
+                    return .ignored
+                }
                 payloads.append(
                     ClipboardHistoryCapturedRepresentation(
                         itemIndex: itemIndex,
@@ -128,6 +133,9 @@ enum ClipboardHistoryCaptureService {
 
         guard !payloads.isEmpty else {
             return itemTypes.contains(where: { $0.contains(where: isAllowed) }) ? .unavailable : .ignored
+        }
+        if let plainText, MiniToolsSentryConfiguration.containsDSN(plainText) {
+            return .ignored
         }
         return .captured(Snapshot(payloads: payloads, plainText: plainText, imageData: imageData,
             fileNames: fileNames, hasRichText: hasRichText,

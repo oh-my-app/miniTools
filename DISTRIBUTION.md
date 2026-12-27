@@ -34,18 +34,29 @@ Developer ID、公证、helper、arm64 和 Sparkle 签名证据，不启动本�
 
 ## Sentry 发行关联
 
-发行构建会在 CI 保留主应用和合盖 helper 的 dSYM，路径为 `dist/symbols/`。配置
-GitHub Actions Secret `SENTRY_AUTH_TOKEN` 后，`beta.yml` 使用与应用一致的
-`com.omzcj.minitools@<CFBundleShortVersionString>` 创建并完成 Sentry release，关联准确候选
-提交，上传 dSYM，并记录 `staging` deploy。`promote` 完成同一 ZIP 的正式提升后，只记录
-同一 release 的 `production` deploy，不重新构建或上传另一份制品。Secret 缺失时这些步骤跳过，
-不能把没有 Sentry release 证据的候选描述成已完成监控接入。
+CI 不注入运行时 DSN。Finder、Sparkle 和 Homebrew 用户可以在设置中仅为本次运行启用，
+也可从启动进程注入 `SENTRY_DSN`。两者均不写入 app、Info.plist 或持久化配置。默认关闭，
+`SENTRY_DISABLED=1` 可阻止启用。Beta 验证时由启动进程指定 `SENTRY_ENVIRONMENT=staging`。
 
-该 CI 关联只用于符号化和版本追踪。应用仍只从启动进程的 `SENTRY_DSN` 环境变量读取 DSN，
-不会把 DSN 写入 app、Info.plist 或持久化配置。Finder、Sparkle 和 Homebrew 的普通启动没有
-仓库内的 DSN 注入机制，Beta 若要产生 staging 事件还必须由外部启动环境同时提供
-`SENTRY_ENVIRONMENT=staging`。Sentry release/deploy 记录和 `sentry-smoke` 合成事件都不能
-替代桌面运行时上报验收。
+1. 涉及诊断实现的源码 PR 在原有 macos-26 job 的完整测试后运行 `Scripts/sentry_probe.py`。
+   真实 Cocoa SDK 仅向本机回环地址发送合成数据。保留一天的 `sdk-probe-<源码 SHA>` 包含
+   脱敏收据及未签名测试构建的两个 dSYM。真实 smoke 仅转发核验过的 staging 合成数据，
+   复核 `sentry_test=true`、CI 版本、Issue、会话与计时。测试符号与正式符号分开核验。
+2. `beta.yml` 用固定的 brew-ci 提交 `541ff44ac19723c760290687108c2b5f3f5a0b6e`。
+   测试回写前核对候选 PR head 和 checkout SHA，回读同一提交的 `Build and test` 状态。
+   公证完成后 `Scripts/sentry_symbols.py` 校验 ZIP 版本、主程序和 PowerHelper 的 arm64 UUID、
+   对应 dSYM 的 DWARF 信息。符号及 `debug-ids.json` 在独立 Artifact 保留七天，不随 ZIP 发布。
+   配置 Actions Secret `SENTRY_AUTH_TOKEN` 后，校验 Darwin arm64 Sentry CLI 4.9.0 的 SHA-256，
+   只上传匹配的两个 UUID 到 `assassinor/minitools` 并等待处理完成。
+3. 在同一发布锁内，`fast_release.py beta` 成功后才调用共享 `scripts/sentry_release.py staging`。
+   同一 ZIP 经质量门禁并由 `fast_release.py promote` 提升后才调用 `production`。两次共用
+   `com.omzcj.minitools@<CFBundleShortVersionString>`。核对 `oh-my-brew/miniTools` 仓库、
+   Beta 标签与候选 SHA、正式标签与 squash SHA、相同 tree 和两条 deploy。无 token 时仅执行
+   本地归档校验，跳过远端 Sentry 操作，不能宣称已上传或已记录。
+4. 回写失败时检查发布状态、标签和制品哈希，再从同一 run 重试失败任务。已发布的 Beta
+   直接复用。若正式版已发布但 production 记录失败，先核对 `release-state`，只补缺失记录，
+   不重复发布。不可覆盖原标签或重新生成同版本符号。需回退产品时以已验证代码创建新版本。
+   修改发行 workflow 必须先让受信任的默认分支包含修复，再请求新候选。
 
 ## 更新渠道
 

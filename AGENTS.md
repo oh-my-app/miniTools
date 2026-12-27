@@ -97,4 +97,6 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 - AppKit/SwiftUI 桥接处尤其注意主线程、窗口生命周期、隐式动画和异步回调越界。
 - 添加新功能时同步检查设置入口、`AppCommand`、快捷键/鼠标可分配性、状态栏文案和测试，但不要为了“统一”制造没有实际复用价值的抽象。
 - 用户可见行为、默认值、权限或发行方式发生变化时，同步更新 README、DISTRIBUTION 和本文件中对应部分。
-- Sentry 接入保持可选且默认无 DSN：依赖使用 SwiftPM 的 `SentrySPM`，DSN 只从启动进程的 `SENTRY_DSN` 环境变量读取，不写入 app 包或其他持久化配置，不得提交或打印；环境和 release 也只接受进程环境覆盖。错误全量采样、trace 采样 5%，发送前移除用户/请求/额外字段/breadcrumbs，仅保留有限标签。Developer ID 发行候选在 CI 生成主 app/helper 的 dSYM，并在配置 `SENTRY_AUTH_TOKEN` 时上传到 `assassinor/minitools`；Beta 记录 `staging` deploy，正式提升记录同一 release 的 `production` deploy。项目级真实上报验证使用无敏感数据的合成事件，不启动本机应用替代运行时验收。正常 Finder、Sparkle 和 Homebrew 启动仍需外部进程环境注入 `SENTRY_DSN` 才会启用运行时上报。
+- Sentry Cocoa 使用 SwiftPM 的 `SentrySPM`，默认关闭。仅允许启动进程注入 `SENTRY_DSN`（读取后移除），或用户在“通用 → 诊断”明确授权后用安全输入框向本次运行的内存配置注入同一字段。禁止写入 Info.plist、app、偏好、钥匙串、日志、回复、CI 或仓库。`SENTRY_DISABLED=1` 禁止本次启用。环境与 release 只允许进程环境覆盖。不得给 helper 注入凭据。
+- 只允许固定错误码与脱敏崩溃，错误采样 100%，四项固定操作的耗时采样 5%。不得上传剪贴板、用户输入、应用标识、路径、请求、环境变量、参数或任意上下文。仅在 staging 验证 `sentry_test=true` 的合成事件。CI 用回环接收器和临时缓存，不发送真实事件。真实验证须单独核对项目、源码 SHA、Issue 和告警隔离。
+- 发行须核对最终 ZIP 中 app/helper 与独立 dSYM 的 arm64 UUID。配置 `SENTRY_AUTH_TOKEN` 时通过固定 CLI 上传到 `assassinor/minitools`。用固定 brew-ci 脚本在 Beta 成功后记录 staging、同一 ZIP 正式提升后记录 production，见 `DISTRIBUTION.md`。CI 回环、符号上传与 deploy 不能代替桌面运行时验收。

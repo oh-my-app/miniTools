@@ -7,6 +7,11 @@ on:
       - master
   pull_request:
   workflow_dispatch:
+    inputs:
+      sentry_probe:
+        description: Verify Cocoa SDK on loopback and arm64 symbols without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +29,48 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
 
       - name: Validate and test source on macOS
         run: bash Scripts/ci-check.sh
+      - name: Select SDK checks for monitoring changes
+        id: probe
+        env:
+          REQUESTED: ${{ inputs.sentry_probe || false }}
+        run: |
+          if [[ "$REQUESTED" == true ]] || { [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+            ! git diff --quiet HEAD^ HEAD -- Sources/MiniTools/Shared/Diagnostics \
+              Scripts/sentry_*.py Tests/MiniToolsTests/Shared/SentryConfigurationTests.swift; }; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify synthetic SDK payloads and build both arm64 executables
+        if: steps.probe.outputs.enabled == 'true'
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 Scripts/sentry_probe.py
+          args=(-c release --triple arm64-apple-macosx26.0 -Xswiftc -g)
+          swift build "${args[@]}"
+          bin=$(swift build "${args[@]}" --show-bin-path)
+          archive="$RUNNER_TEMP/miniTools.app/Contents"
+          mkdir -p dist/probe/symbols "$archive/MacOS"
+          cp Support/Info.plist "$archive/"
+          for name in MiniTools MiniToolsPowerHelper; do
+            cp "$bin/$name" "$archive/MacOS/"
+            dsymutil "$bin/$name" -o "dist/probe/symbols/$name.dSYM"
+          done
+          ditto -c -k --keepParent "$RUNNER_TEMP/miniTools.app" "$RUNNER_TEMP/unsigned-probe.zip"
+          export VERSION
+          VERSION=$(plutil -extract CFBundleShortVersionString raw Support/Info.plist)
+          python3 Scripts/sentry_symbols.py --archive "$RUNNER_TEMP/unsigned-probe.zip" --symbols dist/probe/symbols
+      - name: Retain only sanitized SDK receipts and test symbols
+        if: steps.probe.outputs.enabled == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: sdk-probe-${{ github.event.pull_request.head.sha || github.sha }}
+          path: dist/probe
+          retention-days: 1
+          if-no-files-found: error

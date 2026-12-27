@@ -71,11 +71,11 @@
 
 ### Sentry 错误监控
 
-- Sentry Cocoa 通过 Swift Package Manager 接入，应用在 `applicationDidFinishLaunching` 的最早阶段初始化；没有配置 DSN 时完全禁用，不创建本地事件队列或网络请求。
-- Sentry 项目为 `assassinor/minitools`，平台为 `apple-macos`。DSN 不写入 Git、app 包、文档、日志或回复，只从启动进程的 `SENTRY_DSN` 环境变量读取；没有该变量时不启用 Sentry。环境可用 `SENTRY_ENVIRONMENT` 注入，默认 `production`；release 默认由 Bundle ID 和 `CFBundleShortVersionString` 组成，也可由 `SENTRY_RELEASE` 注入。上述覆盖均不落盘。
-- 错误采样率为 100%，性能 trace 采样率为 5%；关闭默认 PII、网络 breadcrumbs，并在 `beforeSend` 清除 user、request、serverName、extra、breadcrumbs，只保留 `feature` 与 `source` 标签。剪贴板内容、窗口标题、URL、路径和本机身份不作为 Sentry 字段发送。
-- `Scripts/build-release-app.sh` 在 Developer ID 发行构建中保留 DWARF 信息，并在 `dist/symbols/` 生成 `MiniTools.dSYM` 与 `MiniToolsPowerHelper.dSYM`。`beta.yml` 在配置 GitHub Actions Secret `SENTRY_AUTH_TOKEN` 时，使用与 app 默认值一致的 `com.omzcj.minitools@<CFBundleShortVersionString>` 创建 Sentry release，关联候选提交，上传两个 dSYM，并记录 `staging` deploy；`promote` 在同一 ZIP 提升正式版后记录该 release 的 `production` deploy。缺少 token 时这些 Sentry CI 步骤安全跳过，不影响现有无 Sentry 的构建。
-- 这些 CI release 记录不等于 app 已经能够运行时上报。正常 Finder、Sparkle 和 Homebrew 启动没有仓库内的 `SENTRY_DSN` 注入链路，仍需由外部启动环境配置 `SENTRY_DSN`；Beta 若要产生 staging 事件，还必须同时注入 `SENTRY_ENVIRONMENT=staging`，否则 app 默认使用 `production`。不能把 CI Secret 或合成 smoke 事件当作桌面运行时验证。没有在本机启动 app，真实 Sentry 事件验证继续使用无敏感信息的合成错误。
+- `SentryMonitoring` 在主线程管理 `assassinor/minitools` 的 Cocoa SDK。`applicationDidFinishLaunching` 读取并清除启动进程的 `SENTRY_DSN`。没有有效 DSN 不启动 SDK。Finder、Sparkle、Homebrew 用户可在“通用 → 诊断”通过 `SecureField` 明确授权，把 `SENTRY_DSN` 注入局部环境字典，提交或离开页面清空输入。禁止更改全局环境、保存凭据或在状态中回显。`SENTRY_DISABLED=1` 优先。可识别的 Sentry Cloud DSN 文本、HTML、RTF 表示跳过历史采集，不能据此假设其他应用或系统剪贴板安全。
+- `SENTRY_ENVIRONMENT` 只接受 production（默认）、staging、development、test。`SENTRY_RELEASE` 默认 `com.omzcj.minitools@<CFBundleShortVersionString>`，只接受产品日期版本格式。非生产测试可追加 `-ci.<12 位源码 SHA>`。Beta 和稳定包相同，运行环境不能由下载渠道推断。无效配置拒绝启用。
+- 手工开始和结束 Release Health 会话，停用或退出时关闭 SDK。会话含 SDK 随机安装标识，已启用时 SDK 可缓存崩溃和未发送数据。崩溃可能在下次启用时提交，保留合法的原版本和环境。helper 本身不启动 SDK。
+- 错误采样 100%，仅允许原生 fatal、固定历史存储读写错误和 staging 的 `MiniToolsSDKSmoke`。取消不报错。测试错误及耗时必须带 `sentry_test=true`。`ResponsivenessMetrics` 仅为历史索引、剪贴板处理、OCR、Safari 扫描开启 5% 手工 trace。关闭自动埋点、网络、文件、日志、默认 PII 和 breadcrumbs。`beforeSend` 重建错误和标签，删除用户、请求、参数、环境、消息、异常原文、上下文、路径、线程名、源码和寄存器，保留符号化所需地址与镜像 UUID。结束计时前清理根 span 数据，避免序列化时重新附加线程信息。
+- 源码 CI 使用真实 SDK、回环接收器和隔离缓存，验证隐私哨兵、staging 错误、会话及计时。只有该测试强制采样。不得将回环证据、测试符号或发布记录当作桌面运行时上报。生产归档、提交映射与恢复见 `DISTRIBUTION.md`。
 
 ### Safari 窗口
 

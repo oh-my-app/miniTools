@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: ddeb36362b5336f33ca94788884d78d1847ce7c2
+          ref: 541ff44ac19723c760290687108c2b5f3f5a0b6e
           path: .release-automation
           persist-credentials: false
       - name: Reserve latest candidate and isolated version PR
@@ -50,6 +50,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      pull-requests: read
       statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -64,13 +65,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+          RELEASE_JSON: ${{ needs.prepare.outputs.metadata }}
           OUTCOME: ${{ steps.tests.outcome }}
         run: |
+          set -euo pipefail
+          pr=$(jq -er '.pr' <<<"$RELEASE_JSON")
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)" = "$CANDIDATE"
           state=failure
-          if [[ "$OUTCOME" == success ]]; then state=success; fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE" \
+          if [[ "$OUTCOME" == success && "$(git rev-parse HEAD)" == "$CANDIDATE" ]]; then state=success; fi
+          target="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          status_id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE" \
             -f "state=$state" -f "context=Build and test" \
-            -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            -f "target_url=$target" --jq .id)
+          for delay in 0 2 4 8; do
+            sleep "$delay"
+            if gh api "repos/$GITHUB_REPOSITORY/commits/$CANDIDATE/status" |
+              jq -e --arg sha "$CANDIDATE" --arg state "$state" --arg url "$target" --argjson id "$status_id" \
+                '.sha == $sha and any(.statuses[]; .id == $id and .context == "Build and test"
+                 and .state == $state and .target_url == $url)' >/dev/null; then
+              test "$state" = success
+              exit 0
+            fi
+          done
+          echo "Candidate status could not be verified" >&2
+          exit 1
 
   security:
     needs: prepare
@@ -113,7 +131,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: ddeb36362b5336f33ca94788884d78d1847ce7c2
+          ref: 541ff44ac19723c760290687108c2b5f3f5a0b6e
           path: .release-automation
           persist-credentials: false
       - name: Reject superseded candidates before build or signing
@@ -163,30 +181,12 @@ jobs:
           APPLE_CI_PUBLISH: 'false'
           FASTLANE_SKIP_UPDATE_CHECK: '1'
         run: bundle exec fastlane fast_beta
-      - name: Check Sentry release credentials
-        id: sentry
+      - name: Match the notarized ZIP to both dSYMs and upload by UUID
+        if: steps.existing.outputs.reused != 'true'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
-          if [[ -n "${SENTRY_AUTH_TOKEN:-}" ]]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Create Sentry candidate release and upload dSYMs
-        if: steps.existing.outputs.reused != 'true' && steps.sentry.outputs.configured == 'true'
-        uses: getsentry/action-release@83a53cd388fe80bdcb17f99958e3639774b6df01 # v3.9.2
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: assassinor
-          SENTRY_PROJECT: minitools
-        with:
-          release: com.omzcj.minitools@${{ env.VERSION }}
-          environment: staging
-          debug_files: dist/symbols/MiniTools.dSYM dist/symbols/MiniToolsPowerHelper.dSYM
-          set_commits: auto
-          finalize: true
-          disable_telemetry: true
+          python3 Scripts/sentry_symbols.py --archive "dist/miniTools-$VERSION.zip" --symbols dist/symbols
       - name: Generate signed Beta and stable update feeds from the same ZIP
         if: steps.existing.outputs.reused != 'true'
         env:
@@ -250,7 +250,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: ddeb36362b5336f33ca94788884d78d1847ce7c2
+          ref: 541ff44ac19723c760290687108c2b5f3f5a0b6e
           path: .release-automation
           persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -259,6 +259,13 @@ jobs:
           path: dist
       - name: Publish installable Beta without waiting for quality jobs
         run: python3 .release-automation/scripts/fast_release.py beta
+      - name: Record verified Sentry staging deploy after Beta publication
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: assassinor
+          SENTRY_PROJECT: minitools
+          SENTRY_RELEASE: com.omzcj.minitools@${{ needs.prepare.outputs.version }}
+        run: python3 .release-automation/scripts/sentry_release.py staging
 
   promote:
     needs: [prepare, test, security, beta]
@@ -283,31 +290,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: ddeb36362b5336f33ca94788884d78d1847ce7c2
+          ref: 541ff44ac19723c760290687108c2b5f3f5a0b6e
           path: .release-automation
           persist-credentials: false
       - name: Protected merge and same-artifact automatic promotion
         run: python3 .release-automation/scripts/fast_release.py promote
-      - name: Check Sentry release credentials
-        id: sentry
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-        run: |
-          if [[ -n "${SENTRY_AUTH_TOKEN:-}" ]]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          fi
       - name: Record Sentry production deploy for the promoted release
-        if: steps.sentry.outputs.configured == 'true'
-        uses: getsentry/action-release@83a53cd388fe80bdcb17f99958e3639774b6df01 # v3.9.2
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: assassinor
           SENTRY_PROJECT: minitools
-        with:
-          release: com.omzcj.minitools@${{ needs.prepare.outputs.version }}
-          environment: production
-          set_commits: skip
-          finalize: true
-          disable_telemetry: true
+          SENTRY_RELEASE: com.omzcj.minitools@${{ needs.prepare.outputs.version }}
+        run: python3 .release-automation/scripts/sentry_release.py production
