@@ -71,7 +71,7 @@ CI 不注入运行时 DSN，app、Info.plist 和 PowerHelper 不含凭据。默�
    真实 Cocoa SDK 仅向本机回环地址发送合成数据。保留一天的 `sdk-probe-<源码 SHA>` 包含
    脱敏收据及未签名测试构建的两个 dSYM。真实 smoke 仅转发核验过的 staging 合成数据，
    复核 `sentry_test=true`、CI 版本、Issue、会话与计时。测试符号与正式符号分开核验。
-2. `beta.yml` 用固定的 brew-ci 提交 `621c6617d61a31229673464de1ca3776e7b1aba9`。
+2. `beta.yml` 的打包和 Sentry 回写使用本页「自动发行」中固定的同一版 brew-ci。
    只读测试核对 checkout SHA，独立写状态作业复核候选 PR head 并回读同一提交的 `Build and test`。
    公证完成后 `Scripts/sentry_symbols.py` 校验 ZIP 版本、主程序和 PowerHelper 的 arm64 UUID、
    对应 dSYM 的 DWARF 信息。符号及 `debug-ids.json` 在独立 Artifact 保留七天，不随 ZIP 发布。
