@@ -3,11 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:?Usage: package-release.sh <release-version>}"
-if [[ ! "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$ ]]; then
-    echo "Release version must use YYYY.MM.DD.N format: $VERSION" >&2
-    exit 1
-fi
-APP_VERSION="${APP_VERSION:-$VERSION}"
+python3 "$ROOT/Scripts/release_version.py" "$VERSION" "${APP_BUILD:?Set APP_BUILD to the Sparkle build number.}"
+
 APP_DIR="$ROOT/dist/release/miniTools.app"
 ARCHIVE_NAME="miniTools-$VERSION.zip"
 ARCHIVE_PATH="$ROOT/dist/$ARCHIVE_NAME"
@@ -20,10 +17,9 @@ if [[ "$SIGN_IDENTITY" != "Developer ID Application:"* ]]; then
 fi
 
 CODE_SIGN_IDENTITY="$SIGN_IDENTITY" \
-APP_VERSION="$APP_VERSION" \
-APP_BUILD="${APP_BUILD:-1}" \
+APP_BUILD="$APP_BUILD" \
 APP_OUTPUT_PATH="$APP_DIR" \
-    "$ROOT/Scripts/build-release-app.sh" "$APP_VERSION"
+    "$ROOT/Scripts/build-release-app.sh" "$VERSION"
 
 codesign --verify --deep --strict --verbose=2 "$APP_DIR"
 codesign --verify --strict --verbose=2 \
@@ -39,5 +35,5 @@ ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ARCHIVE_PATH"
 SHA256="$(awk '{ print $1 }' "$CHECKSUM_PATH")"
 
 echo "Release archive: $ARCHIVE_PATH"
-echo "App version: $APP_VERSION"
+echo "App version: $VERSION"
 echo "SHA-256: $SHA256"

@@ -14,10 +14,10 @@ class SentryReleaseTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/beta.yml").read_text()
         self.assertNotIn("getsentry/action-release", workflow)
         self.assertNotIn("SENTRY_DSN", workflow)
-        self.assertEqual(workflow.count("ref: 3e9b4efed47c39262fd6601a55ef7d222b346ca0"), 4)
+        self.assertEqual(workflow.count("ref: 621c6617d61a31229673464de1ca3776e7b1aba9"), 4)
         package, following = workflow.split("\n  beta:\n")
         beta, promote = following.split("\n  promote:\n")
-        self.assertIn("Scripts/sentry_symbols.py --archive", package)
+        self.assertIn("Scripts.sentry_symbols --archive", package)
         self.assertNotIn("sentry_release.py", package)
         self.assertIn("needs: [prepare, test, security, beta]", promote)
         for job, action, stage in [(beta, "beta", "staging"), (promote, "promote", "production")]:
@@ -34,23 +34,26 @@ class SentryReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             archive = root / "probe.zip"
-            info = dict(CFBundleIdentifier="com.omzcj.minitools", CFBundleShortVersionString="2026.12.20.2")
+            info = dict(CFBundleIdentifier="com.omzcj.minitools", CFBundleShortVersionString="261229.1.0",
+                        CFBundleVersion="20261229.1.93")
             with zipfile.ZipFile(archive, "w") as package:
                 package.writestr("miniTools.app/Contents/Info.plist", plistlib.dumps(info))
                 for name in sentry_symbols.NAMES:
                     package.writestr(f"miniTools.app/Contents/MacOS/{name}", name)
             with self.assertRaisesRegex(ValueError, "version"):
-                sentry_symbols.verify_zip(archive, root, "2026.12.20.3")
+                sentry_symbols.verify_zip(archive, root, "261229.2", "93")
+            with self.assertRaisesRegex(ValueError, "build"):
+                sentry_symbols.verify_zip(archive, root, "261229.1", "94")
             with patch.object(sentry_symbols.subprocess, "check_output", return_value="sectname __debug_info\n"):
                 with patch.object(sentry_symbols, "debug_id", side_effect=["a", "a", "b", "b"]):
-                    ids = sentry_symbols.verify_zip(archive, root, "2026.12.20.2")
+                    ids = sentry_symbols.verify_zip(archive, root, "261229.1", "93")
                     self.assertEqual(ids, {"MiniTools": "a", "MiniToolsPowerHelper": "b"})
                 with patch.object(sentry_symbols, "debug_id", side_effect=["a", "a", "b", "a"]):
                     with self.assertRaisesRegex(ValueError, "PowerHelper dSYM mismatch"):
-                        sentry_symbols.verify_zip(archive, root, "2026.12.20.2")
+                        sentry_symbols.verify_zip(archive, root, "261229.1", "93")
                 with patch.object(sentry_symbols, "debug_id", return_value="a"):
                     with self.assertRaisesRegex(ValueError, "Duplicate"):
-                        sentry_symbols.verify_zip(archive, root, "2026.12.20.2")
+                        sentry_symbols.verify_zip(archive, root, "261229.1", "93")
 
     def test_missing_credentials_never_download_or_upload(self):
         with patch.object(sentry_symbols.subprocess, "run") as run:

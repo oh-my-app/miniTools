@@ -13,6 +13,7 @@ struct ShortcutRecorderView: NSViewRepresentable {
     }
 
     func updateNSView(_ button: ShortcutRecorderButton, context: Context) {
+        button.onChange = onChange
         guard !button.isRecording else { return }
         button.shortcut = shortcut
         button.updateTitle()

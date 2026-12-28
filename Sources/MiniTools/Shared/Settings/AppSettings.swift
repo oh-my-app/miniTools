@@ -142,6 +142,13 @@ final class AppSettings: ObservableObject {
         defaults.set(panel.rawValue, forKey: Keys.lastFeaturePanel)
     }
 
+    func restoreWindowShortcutDefaults() {
+        windowControlShortcuts = WindowControlCatalog.defaultShortcuts
+        composedWindowControlShortcuts = ComposedWindowControlCatalog.defaultShortcuts
+        saveWindowControlShortcuts()
+        saveComposedWindowControlShortcuts()
+    }
+
     func updateWindowControlShortcut(_ shortcut: KeyboardShortcut, for id: WindowControlID) {
         windowControlShortcuts[id] = shortcut
         saveWindowControlShortcuts()

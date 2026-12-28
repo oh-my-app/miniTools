@@ -3,10 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:?Usage: notarize-release.sh <release-version>}"
-if [[ ! "$VERSION" =~ ^([0-9]{4}\.[0-9]{2}\.[0-9]{2})\.[1-9][0-9]*$ ]]; then
-    echo "Release version must use YYYY.MM.DD.N format: $VERSION" >&2
-    exit 1
-fi
+python3 "$ROOT/Scripts/release_version.py" "$VERSION" "${APP_BUILD:?Set APP_BUILD to the Sparkle build number.}"
 
 APP_DIR="$ROOT/dist/release/miniTools.app"
 ARCHIVE_NAME="miniTools-$VERSION.zip"

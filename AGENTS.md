@@ -44,9 +44,10 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 
 常规开发和发行会话不在本地执行 `swift test`、`swift build` 或 macOS 平台校验；不要求开发机安装 Swift/Xcode，也不借助其他设备绕行测试。自动化检查统一在 GitHub CI / Actions 的 macOS runner 上执行，不能因为本机缺少工具链跳过远端质量门禁。
 
-- `.github/workflows/ci.yml` 在普通源码 PR 和手动派发时运行 `Scripts/ci-check.sh`。主分支推送、定时和手动 Swift CodeQL 由 `codeql.yml` 在同一个 macOS job 内用该入口完成测试和提取。不要为主线推送再开第二次 Swift 构建。
-- `.github/workflows/beta.yml` 对准确候选 SHA 运行同一检查入口，与签名打包并行；测试或安全检查失败不得提升正式版。
-- `Scripts/ci-check.sh` 统一执行工具链报告、`git diff --check`、Info.plist 校验、Shell 语法检查、发行回归测试和 `swift test`。架构或依赖变化时，在 Actions 补充 arm64 release 构建验证。
+- `.github/workflows/ci.yml` 保留每个 PR 的 `Build and test`。用基线策略核对合并提交双亲和完整差异，只有 `Scripts/ci_scope.py` 明列的可移植改动允许仅跑 Linux。策略缺失或证据不足时回退 macOS，不能根据 PR 名称、标签、分支或上传的制品跳过检查。
+- `Scripts/ci-check.sh portable` 在 Linux 做 diff、plist、脚本和发行回归。`platform` 做原生工具链和 plist 检查。普通源码运行 `swift test`，诊断和依赖改动用 `probe` 一次 arm64 Release 测试构建完成全套测试、SDK 回环和两份测试符号校验。测试产物不得用于签名发行。
+- `ci.yml` 的主线推送仅复用可证实同树、同仓、同基线的成功 PR macOS 测试。策略变更、检查步骤不全或证据缺失须实际测试。`codeql.yml` 日常保留 Linux Actions/Ruby，Swift CodeQL 只在每周和手动执行，每次完整扫描。
+- `.github/workflows/beta.yml` 在准确候选 SHA 上无参数运行 `Scripts/ci-check.sh`，独立执行完整测试，与签名打包并行。测试或安全检查失败不得提升正式版。
 - UI、快捷键、AX、鼠标监听变更需补充可隔离单元测试；测试不得启动应用、操作真实剪贴板、Safari、系统设置或发送真实输入。窗口调整通过内存矩形和伪读写验证，不安装第三方应用、不增加 GUI 自动化、CI job 或矩阵；真实流畅度与到位情况由用户体验反馈。
 - 本地仅做源码审阅、Git 状态和 `git diff --check` 等无需 macOS 的轻量检查；提交不以本地 Swift 测试为前置条件。交付须记录实际源码/候选 SHA、Actions run 和结果，不能用其他提交的成功结果代替。
 - 发行 Actions 保留 ZIP SHA-256、主应用/helper 的 arm64、Developer ID 签名、Apple 公证、stapling、Gatekeeper 和 Sparkle 签名验证；不启动发行包代替固定路径的稳定签名调试包。
@@ -54,6 +55,8 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 开发与发行会话默认不做本机功能测试。交付时明确区分远端自动化结果与运行时未验证项，不能把编译或单元测试通过描述成“功能已验证”。本地功能调试仅按用户明确要求执行，仍须遵守上文稳定路径和签名约束。
 
 ## 发行边界
+
+- brew-ci 使用 `VERSION_SCHEME=compact` 按上海日期分配 `yyMMdd.x`，序号跨日递增。用两段版本命名公开制品、标签、应用展示和 Sentry release。Apple 短版本补 `.0`，Sparkle 内部版本为 `20${version}.${GITHUB_RUN_NUMBER}`。更新源调整展示后都要重新签名并验签。不可把源码 plist 用作编号计数器。
 
 - 发行入口、候选身份与失败恢复统一见 [DISTRIBUTION.md](DISTRIBUTION.md)，从准确源码请求Actions独立候选。
 - `release-request.yml` 仅用无权限、无 checkout 的 PR 信号。默认分支 `beta.yml` 从 `workflow_run` 或手动准确 SHA 进入固定版 brew-ci。只对自动生成的候选版本提交启用 `CANDIDATE_SKIP_PR_CI=1`。禁止普通 PR 按分支名跳过检查，候选必须实际运行测试和 CodeQL 并回读准确 SHA 的必需状态。
@@ -69,6 +72,8 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 - 在确认再分发权利或替换为原创资源前，不要把当前图稿描述为适合无条件公开发行。
 
 ## 设置分类
+
+设置导航只保留分类选择，控制器观察和清除确认归对应功能页。`ShortcutRegistry` 统一管理面板、剪贴板与窗口注册，冲突提示和实际生效键分离。改键失败保留原键，窗口默认键整组注册成功才写偏好，失败尝试恢复并报告不可恢复的键。Caps 前缀只路由已注册的面板和窗口四修饰键。测试用模拟注册器与隔离偏好，禁止真实 Carbon 注册和按键。
 
 - 通用集中登录启动、辅助功能/输入监控授权及当前版本号（不显示构建号）；授权只在用户点击时请求，设置出现和应用回到前台时查询状态，无后台监控。
 - 「键盘映射」中的十一条规则默认关闭且分别持久化；Homerow 的四修饰键+M/逗号/句号 → Control+同键（三键一组）及 Ghostty 的四修饰键+斜杠 → Control+斜杠，目标应用自行响应。Caps Lock 前缀只路由 miniTools 当前四修饰键动作和另行启用的上述四个精确映射，不向其他应用透传任意 Hyper；独立开关可在单按 Caps Lock 时切换英文布局与上次使用的输入法，组合键不得切换。macOS 系统级 Caps Lock 切换输入法需用户在系统设置中关闭，不自动改全局配置。保留按下前的大小写锁定状态，HID 松键与 session 事件交错时不可把第二个迟到事件视为新一次按压；miniTools 已注册键优先。保留现有 `capsShortcuts` 持久化标识，升级后沿用用户开关，新 `capsInputSourceSwitch` 默认关闭。双击右 Command 目标为 Codex（实际 Bundle ID `com.openai.codex`，原规则标题写 ChatGPT）。事件 tap 必须按需开启，权限失效、方案切换或停用时取消按键状态及长按；未命中事件放行，不修改 Karabiner/Homerow 配置。CI 仅做可隔离状态机测试，真实键盘交互需用户体验。

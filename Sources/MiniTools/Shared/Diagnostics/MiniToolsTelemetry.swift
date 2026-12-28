@@ -87,7 +87,7 @@ enum MiniToolsTelemetry {
             event.stacktrace = nil
         }
         // A crash can be sent on the first launch after an update.
-        if event.level != .fatal || !MiniToolsSentryConfiguration.validRelease(event.releaseName ?? "") {
+        if event.level != .fatal || !MiniToolsSentryConfiguration.validCrashRelease(event.releaseName ?? "") {
             event.releaseName = release
         }
         if event.level != .fatal || !MiniToolsSentryConfiguration.environments.contains(event.environment ?? "") {

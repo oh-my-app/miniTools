@@ -6,8 +6,12 @@ Run from a fetched repository before creating a candidate. No signing credential
 import argparse
 import json
 import plistlib
-import re
 import subprocess
+
+if __name__ == '__main__':
+    from release_version import public_version
+else:
+    from Scripts.release_version import public_version
 
 
 def command(*args):
@@ -89,9 +93,7 @@ def main():
         after = plistlib.loads(subprocess.check_output(['git', 'show', f'{head}:Support/Info.plist']))
         if {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)} != {'CFBundleShortVersionString'}:
             raise SystemExit(f"候选 #{pr['number']} 修改了非展示版本字段")
-        version = after['CFBundleShortVersionString']
-        if not re.fullmatch(r'[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*', version):
-            raise SystemExit(f"候选 #{pr['number']} 的展示版本无效")
+        version = public_version(after['CFBundleShortVersionString'])
         if command('git', 'ls-remote', '--tags', 'origin', f'refs/tags/v{version}'):
             raise SystemExit(f'目标版本 {version} 已有正式标签，不能继续替代')
         candidates.append({'number': pr['number'], 'source': old_source, 'version': version,

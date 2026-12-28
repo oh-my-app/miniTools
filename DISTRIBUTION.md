@@ -14,7 +14,7 @@
 gh workflow run beta.yml --ref master --field source_ref=<40位准确源码SHA>
 ```
 
-- 受信任默认分支 workflow 调用固定 SHA 的 brew-ci 协调脚本，创建独立 `release/auto-<run-id>` 分支与候选 PR，不回写开发分支或本地工作树。以当前默认分支合入请求源码后分配新的 `YYYY.MM.DD.N`，候选 PR 指向准确 commit/tree。组织允许相关权限，只在这两个产品仓库启用 Actions 创建候选 PR。
+- 受信任默认分支 workflow 调用固定 SHA 的 brew-ci 协调脚本，创建独立 `release/auto-<run-id>` 分支与候选 PR，不回写开发分支或本地工作树。按上海日期预留 `yyMMdd.x`，候选 PR 指向准确 commit/tree。组织允许相关权限，只在这两个产品仓库启用 Actions 创建候选 PR。
 - 包构建与单元/回归测试、CodeQL 快速语言扫描并行。Beta 只等包和必要分发验证，不等质量测试；Beta 可在安装体验前因 CI 已通过而自动提升。
 - Beta、manifest、SHA 不可覆盖。重试已存在的 Beta 时下载原制品，不重新构建。失败保留候选与 CI 证据；修复后创建新版本，旧版本不覆盖。
 - `release-state` 分支保留最新候选与版本预留。准备候选、移动 Beta feed、正式提升共用 publication concurrency；构建/测试不持有发布锁。发布前核对候选身份及开发 PR 最新 head，已取代候选不得写 feed 或正式版。
@@ -23,6 +23,14 @@ gh workflow run beta.yml --ref master --field source_ref=<40位准确源码SHA>
 - 正式版从 GitHub 下载 Beta 原制品，验证 manifest 和 SHA，然后发布相同字节；不重新构建、签名或公证。正式标签指向同 tree 的合入 commit，manifest 保留 source/candidate 身份。
 - 不要求 Git 标签签名，不为此维护额外密钥；正式标签仍不可覆盖，指向受保护合入且 tree 与候选一致的 commit。应用签名、公证及更新签名不受此简化影响。
 - 不再需要发布 subagent、`release-approved` 标签、人工复制候选 SHA 批准或单独 Promote 派发。失败任务可从同一 Actions run 重跑；新源码使用新请求。产品 Release 完成不等待 Tap，不升级设备，不发送飞书通知。
+
+## 版本与制品身份
+
+`prepare` 传入 `VERSION_SCHEME=compact`。brew-ci 从 `release-state` 中的独立预留、前次短版本及全部正式和不可变 Beta 标签取本项目最大序号。第一次从 1 开始，跨日继续递增，失败预留不回收，重试同一 run 复用预留。源码 plist 从上次版本转换为 `261228.2.0`，仅作开发基线，不申请序号。首次真正发行由协调器分配，旧安装可一次换新。
+
+以 `261229.1` 为例，`meta.version`、应用设置、更新提示和 Sentry 使用两段版本，Apple `CFBundleShortVersionString` 为 `261229.1.0`。`CFBundleVersion` 与 `sparkle:version` 一致，按 `20${version}.${GITHUB_RUN_NUMBER}` 生成，例如 `20261229.1.93`，高于旧安装的 `20261228.2.92`。正式标签为 `v261229.1`，不可变 Beta 标签为 `v261229.1-beta.<GITHUB_RUN_ID>`，两者使用同一份 `miniTools-261229.1.zip`。`RELEASE_JSON.source` 给出源码提交，候选父提交可能是协调器为此次 run 创建的中间提交。
+
+`Scripts/release_version.py` 校验有效日期、正整数序号、plist 和构建号。Sparkle 从公证后的 ZIP 生成一次 feed。保留 ZIP 的签名、长度和平台要求，核对内部版本及下载地址，写入两段标题和展示版本，按渠道生成两个 XML。用 `sign_update` 验证 ZIP，分别签名和验证两个最终 XML，再创建 manifest。正式提升时直接复用已签名文件。
 
 ## 签名、公证与发布资产
 
@@ -57,11 +65,12 @@ CI 不注入运行时 DSN，app、Info.plist 和 PowerHelper 不含凭据。默�
 `status=device_disabled`。`unsafe_file`、`malformed_file` 或 `disable_failed` 需要检查本地配置。
 这些记录只反映主程序生命周期。另在 Sentry 核对目标版本的会话，不要用日志代替接收证据。
 
-1. 涉及诊断实现的源码 PR 在原有 macos-26 job 的完整测试后运行 `Scripts/sentry_probe.py`。
+1. 涉及诊断实现和 SwiftPM 依赖的源码 PR 在 `macos-26` 上运行一次 arm64 Release 配置的 `swift test`。
+   `Scripts/sentry_probe.py` 使用相同参数和 `--skip-build`，测试归档复用这一构建的主程序和 helper。
    真实 Cocoa SDK 仅向本机回环地址发送合成数据。保留一天的 `sdk-probe-<源码 SHA>` 包含
    脱敏收据及未签名测试构建的两个 dSYM。真实 smoke 仅转发核验过的 staging 合成数据，
    复核 `sentry_test=true`、CI 版本、Issue、会话与计时。测试符号与正式符号分开核验。
-2. `beta.yml` 用固定的 brew-ci 提交 `3e9b4efed47c39262fd6601a55ef7d222b346ca0`。
+2. `beta.yml` 用固定的 brew-ci 提交 `621c6617d61a31229673464de1ca3776e7b1aba9`。
    测试回写前核对候选 PR head 和 checkout SHA，回读同一提交的 `Build and test` 状态。
    公证完成后 `Scripts/sentry_symbols.py` 校验 ZIP 版本、主程序和 PowerHelper 的 arm64 UUID、
    对应 dSYM 的 DWARF 信息。符号及 `debug-ids.json` 在独立 Artifact 保留七天，不随 ZIP 发布。
@@ -69,7 +78,7 @@ CI 不注入运行时 DSN，app、Info.plist 和 PowerHelper 不含凭据。默�
    只上传匹配的两个 UUID 到 `assassinor/minitools` 并等待处理完成。
 3. 在同一发布锁内，`fast_release.py beta` 成功后才调用共享 `scripts/sentry_release.py staging`。
    同一 ZIP 经质量门禁并由 `fast_release.py promote` 提升后才调用 `production`。两次共用
-   `com.omzcj.minitools@<CFBundleShortVersionString>`。核对 `oh-my-brew/miniTools` 仓库、
+   `com.omzcj.minitools@<yyMMdd.x>`。核对 `oh-my-brew/miniTools` 仓库、
    Beta 标签与候选 SHA、正式标签与 squash SHA、相同 tree 和两条 deploy。无 token 时仅执行
    本地归档校验，跳过远端 Sentry 操作，不能宣称已上传或已记录。
 4. 回写失败时检查发布状态、标签和制品哈希，再从同一 run 重试失败任务。已发布的 Beta
@@ -138,10 +147,21 @@ Swift 常规 CI 保留单元测试所需编译；发行配置的 arm64 构建由
 
 ## 验证职责（2026-11-07）
 
-常规开发与发行不再要求本地 `swift test`、构建或 macOS 平台校验。源码 PR CI、主线 Swift CodeQL 和准确发行候选
-均在 GitHub Actions macOS runner 调用 `Scripts/ci-check.sh`，统一运行 Swift 单元测试、发行
-回归测试、Info.plist 和 Shell 校验；测试失败保持候选证据并修复，不取消质量或分支保护门禁。
-主线推送只在 `codeql.yml` 的 Swift 作业中构建一次。先初始化手动提取，复用全量测试的干净编译，再分析。定时和手动 CodeQL 使用相同入口。普通 PR 保留独立 CI 以及 Actions、Ruby 扫描。
+普通 PR 始终保留 `Build and test`。Linux 读取 `master` 基线的 `Scripts/ci_scope.py`，
+校验 GitHub 合并提交的两个父 SHA。用 NUL 分隔的完整 Git 差异检查增删和改名两侧。
+仅白名单内的文档、Gemfile、Dependabot 配置、只读发行信号或发行回归测试可仅在 Linux 完成。
+其他改动仍在 `macos-26` 运行 Swift 测试。基线策略或差异不可用时，回退完整 Mac 检查和诊断探测。
+PR 与主线的便携检查运行 `bash Scripts/ci-check.sh portable`，包括差异、plist、Shell、Ruby 和发行回归。
+发行候选继续无参数执行该脚本，独立验证准确候选 SHA。测试失败保留证据并修复。
+
+主线推送在 `ci.yml` 单独判断。仅直接单父提交可按上述白名单在 Linux 完成。
+其他改动只有在同仓 PR 已合并到准确主线提交、基线匹配、PR head 与主线文件树完全相同，
+且准确 head 最新一轮 `ci.yml` PR 检查在 `macos-26` 实际核对该树和 PR 编号并通过测试时才复用。
+需要 probe 时还要有两个符号校验成功的步骤。修改 CI 策略本身、API 失败或证据不全均重新测试。
+过期 PR 作业可取消。主线不同提交分别检查，避免文档推送取消尚未完成的源码测试。
+日常 `codeql.yml` 仅扫 Actions 和 Ruby。每周及手动始终启动 Swift CodeQL 完整扫描，
+使用一次干净的 `swift test` 提取，不复用之前的扫描。正式提升仍依赖准确候选的独立质量检查。
+
 源码 PR 合入后可使用受信任 `master` workflow 按合入后的准确 branch head SHA 派发发行，
 以实际 Actions run、候选身份和最终制品校验验证流程。签名、公证、架构、Gatekeeper 与更新
 签名检查继续由发行 Actions 执行。本机仅审阅源码、检查 diff、发起和查询 Actions，不安装或启动应用。

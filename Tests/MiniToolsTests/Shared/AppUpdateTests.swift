@@ -4,6 +4,24 @@ import XCTest
 @testable import MiniTools
 
 final class AppUpdateTests: XCTestCase {
+    func testCompactVersionHidesOnlyTheApplePadding() {
+        XCTAssertEqual(AppVersion.display("261229.1.0"), "261229.1")
+        XCTAssertEqual(AppVersion.display("280229.101.0"), "280229.101")
+        for unchanged in ["261229.1", "261229.01.0", "260229.1.0", "261229.1.4", "2026.12.28.2"] {
+            XCTAssertEqual(AppVersion.display(unchanged), unchanged)
+        }
+        XCTAssertEqual(UpdateVersionDisplay().formatBundleDisplayVersion(
+            "261229.1.0", withBundleVersion: "20261229.1.93", matchingUpdate: nil
+        ), "261229.1")
+    }
+
+    func testCompactBuildsSortAfterInstalledReleaseAndAcrossDays() {
+        let builds = ["20261228.2.92", "20261229.1.93", "20261229.9.101", "20261229.10.102", "20261230.11.103"]
+        for (old, new) in zip(builds, builds.dropFirst()) {
+            XCTAssertEqual(SUStandardVersionComparator.default.compareVersion(old, toVersion: new), .orderedAscending)
+        }
+    }
+
     func testCalendarBuildVersionSortsAfterLegacyWorkflowRunNumber() {
         let comparator = SUStandardVersionComparator.default
 

@@ -21,7 +21,9 @@ private let miniToolsHotKeyHandler: EventHandlerUPP = { _, event, userData in
 
     let eventKind = GetEventKind(event)
     let receivedAt = ContinuousClock.now
+    let generation = manager.generation
     DispatchQueue.main.async {
+        guard manager.generation == generation, manager.registeredShortcut != nil else { return }
         if manager.identifier == 1, eventKind != UInt32(kEventHotKeyReleased) {
             ResponsivenessMetrics.event("PanelHotkeyMainQueue", since: receivedAt)
         }
@@ -35,12 +37,13 @@ private let miniToolsHotKeyHandler: EventHandlerUPP = { _, event, userData in
 }
 
 final class GlobalHotKey: @unchecked Sendable {
-    var onPressed: () -> Void
-    var onReleased: (() -> Void)?
+    fileprivate let onPressed: () -> Void
+    fileprivate let onReleased: (() -> Void)?
     fileprivate let identifier: UInt32
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
-    private var registeredShortcut: KeyboardShortcut?
+    fileprivate private(set) var generation: UInt64 = 0
+    private(set) var registeredShortcut: KeyboardShortcut?
     private var handlerInstallationStatus: OSStatus = noErr
 
     init(
@@ -94,12 +97,14 @@ final class GlobalHotKey: @unchecked Sendable {
         if let hotKeyRef {
             UnregisterEventHotKey(hotKeyRef)
         }
+        generation &+= 1
         hotKeyRef = candidateRef
         registeredShortcut = shortcut
         return noErr
     }
 
     func unregister() {
+        generation &+= 1
         if let hotKeyRef {
             UnregisterEventHotKey(hotKeyRef)
             self.hotKeyRef = nil

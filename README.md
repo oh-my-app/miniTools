@@ -1,6 +1,7 @@
 # miniTools
 
-[![主线测试和 CodeQL](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml/badge.svg?branch=master)](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml)
+[![主线测试](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml/badge.svg?branch=master)](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml)
 
 一个面向个人高频场景的轻量级 macOS 菜单栏效率工具，提供剪贴板历史、编码转换、Safari 窗口切换和窗口管理等能力。
 
@@ -64,6 +65,8 @@ Bundle ID 不变，本地调试重建就可以复用同一份授权。Homebrew �
 键盘映射还提供三个独立、默认关闭的开关：`F10 → 静音`、`F11 → 音量 −`、`F12 → 音量 +`。启用后，无 Command/Option/Control/Shift 的对应功能键转换为系统音量键，音量减/加支持按住连续调整，静音每次按压只切换一次；带修饰键或 Caps Lock 的组合保留原行为。只处理键盘实际发出的 F10/F11/F12，若键盘已直接发送系统音量事件则不重复处理，不自动更改 macOS 功能键设置。
 
 启用单按切换后，「键盘映射」会显示最近一次 Caps Lock 单按的判定、切换路径和请求结果，约一秒后核对是否已到达本次的目标输入源。切换优先交给当前接收键盘输入的应用处理；兼容通道不可用时使用原有输入源 API。回复超时时保留结果待确认，避免重复切换；焦点改变或规则停用后停止旧请求的后续操作。切换仍会等待 Caps Lock 原有锁定状态恢复；若无法确认恢复，诊断会提示且不切换。只有明确的修饰键事件会阻止单按切换；诊断仍提示对应键码。此诊断仅在设置页显示，不记录输入内容。输入源变化或切换请求响应不能证明第三方输入法的中文输入已经就绪。
+
+改快捷键遇到冲突时，原来已注册的快捷键继续生效。「恢复默认快捷键」会一起检查窗口尺寸、位置和跨屏快捷键。任一项失败时保留原设置，若原键也被占用会提示重新设置。
 
 默认面板唤起快捷键是 `⌃⌥⇧⌘Space`。面板会打开最后一次使用的功能，按 `Tab` 在 Safari 窗口与编码转换之间切换。Safari 面板先显示读取状态或同一 Safari 进程的上次列表，再在后台刷新；开始键盘选择后，本次列表顺序保持稳定，刷新结果在下次打开时采用。Safari 面板使用 `ASDFQWERZXCVTGBYHUIOPL` 直接打开对应窗口、方向键或 `J/K` 上下选择、`Enter` 打开当前高亮窗口、`N` 新建 Safari 窗口、`M` 打开全部未使用标签页组的窗口、`Esc` 关闭。最小化的 Safari 窗口会先恢复再置前，成功后关闭面板；批量打开时单个失败不会阻断其余窗口，失败结果会保留提示。两个面板都不响应列表行鼠标点击，避免误触；应用启动后常驻菜单栏。
 
@@ -134,11 +137,16 @@ miniTools 默认关闭 Sentry。“设置 → 通用 → 诊断”显示状态�
 
 自动化测试统一交由 GitHub Actions 执行，开发机无需安装 Swift/Xcode 或先运行本地测试。
 
-源码 PR、主分支与发行候选使用同一个 `Scripts/ci-check.sh` 入口，在 macOS runner
-完成 Swift 单元测试、发行回归测试和配置/脚本校验。主线测试与 Swift CodeQL 共用一次编译。自动候选的检查由发行工作流在准确候选提交上独立执行，正式版仍须等待全部必需检查通过。
+源码 PR 在 Linux 校验脚本、配置和发行回归。仅改文档等明确不影响 Swift 的内容时，
+`Build and test` 在 Linux 完成。其他改动保留 macOS 测试，诊断检查复用一次 arm64 测试构建。
+主线仅在确认同仓 PR 已完成相同文件树的 macOS 测试后复用结果，证据不完整时重新测试。
+日常 CodeQL 扫描 Actions 和 Ruby，Swift 完整扫描在每周及手动运行时执行。
+发行候选仍在准确提交上独立测试，通过全部门禁才提升正式版。
 自动化不会启动应用或操作真实系统状态，真实交互与权限是否验收需单独说明。
 
 ## 发行与 Homebrew
+
+设置、更新提示和发行包统一显示 `yyMMdd.x`，例如 `261229.1`。前六位是上海日期，末尾是 miniTools 从 1 起跨日递增的构建序号。旧版可直接换新，无需安装过渡版。
 
 从准确源码创建独立候选，arm64构建、Developer ID签名、Apple公证与质量检查并行。
 Beta可安装后即可体验；必需检查通过后自动将同一ZIP提升为正式Release，不等待人工批准，

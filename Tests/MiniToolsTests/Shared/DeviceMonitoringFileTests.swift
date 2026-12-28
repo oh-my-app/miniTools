@@ -4,7 +4,7 @@ import XCTest
 @testable import MiniTools
 
 final class DeviceMonitoringFileTests: XCTestCase {
-    private let info = ["CFBundleIdentifier": "com.omzcj.minitools", "CFBundleShortVersionString": "2026.12.28.1"]
+    private let info = ["CFBundleIdentifier": "com.omzcj.minitools", "CFBundleShortVersionString": "261229.1.0"]
     private let files = FileManager.default
     private var input: String {
         let key = UUID().uuidString.replacingOccurrences(of: "-", with: "")
@@ -53,7 +53,7 @@ final class DeviceMonitoringFileTests: XCTestCase {
         }
         let first = launch()
         XCTAssertEqual(first.status, .active(source: .device, environment: "production",
-                                             release: "com.omzcj.minitools@2026.12.28.1"))
+                                             release: "com.omzcj.minitools@261229.1"))
         first.stopAtTermination()
         let second = launch()
         second.disableOnDevice()
@@ -64,7 +64,7 @@ final class DeviceMonitoringFileTests: XCTestCase {
         XCTAssertEqual(third.status, .deviceDisabled)
         XCTAssertEqual(starts, 2)
         XCTAssertEqual(stops, 2)
-        let active = "event=launch status=active source=device environment=production release=com.omzcj.minitools@2026.12.28.1"
+        let active = "event=launch status=active source=device environment=production release=com.omzcj.minitools@261229.1"
         XCTAssertTrue(diagnostics == [active, "event=exit status=off", active, "event=disable status=device_disabled",
                                       "event=launch status=device_disabled"])
     }
@@ -79,7 +79,7 @@ final class DeviceMonitoringFileTests: XCTestCase {
         XCTAssertTrue(try files.contentsOfDirectory(atPath: support.path).isEmpty)
         monitor.startAtLaunch(info: info, environment: ["SENTRY_DSN": input, "SENTRY_ENVIRONMENT": "staging"])
         XCTAssertEqual(monitor.status, .active(source: .process, environment: "staging",
-                                               release: "com.omzcj.minitools@2026.12.28.1"))
+                                               release: "com.omzcj.minitools@261229.1"))
         monitor.disableOnDevice()
         XCTAssertEqual(monitor.status, .deviceDisabled)
         XCTAssertTrue(try Data(contentsOf: file) == Data("disabled\n".utf8))

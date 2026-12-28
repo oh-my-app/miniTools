@@ -105,10 +105,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         shortcutCoordinator: GlobalShortcutCoordinator,
         closedLidRunningController: ClosedLidRunningController
     ) {
-        panelItem?.title = shortcutCoordinator.panelError == nil
+        panelItem?.title = shortcutCoordinator.shortcuts.active(.panel) != nil
             ? "\(Self.toolPanelTitle)（\(settings.panelShortcut.displayName)）"
             : "\(Self.toolPanelTitle)：快捷键冲突"
-        clipboardHistoryItem?.title = shortcutCoordinator.clipboardHistoryError == nil
+        clipboardHistoryItem?.title = shortcutCoordinator.shortcuts.active(.clipboard) != nil
             ? "\(Self.clipboardHistoryTitle)（\(settings.clipboardHistoryShortcut.displayName)）"
             : "\(Self.clipboardHistoryTitle)：快捷键冲突"
 

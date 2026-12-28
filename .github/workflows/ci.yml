@@ -1,7 +1,8 @@
 name: CI
 
 on:
-  # Mainline runs the same suite inside the Swift CodeQL build.
+  push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -14,58 +15,109 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Do not let a docs push cancel an earlier unverified source change.
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Select checks and validate build inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tree: ${{ steps.plan.outputs.tree }}
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Classify the merge with the base branch policy
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REQUESTED: ${{ inputs.sentry_probe || false }}
+        run: |
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$REQUESTED" == true ]]; then mode=probe; else mode=swift; fi
+            echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_BASE_REF" == master ]] && git cat-file -e "$BASE_SHA:Scripts/ci_scope.py" 2>/dev/null &&
+            git show "$BASE_SHA:Scripts/ci_scope.py" > "$RUNNER_TEMP/policy.py"; then
+            python3 -I "$RUNNER_TEMP/policy.py"
+          else
+            echo "Base policy unavailable, requesting full macOS validation"
+          fi
+      - name: Check scripts, plists and release regressions before macOS
+        run: bash Scripts/ci-check.sh portable
+
   test:
     name: Build and test
-    runs-on: macos-26
+    needs: scope
+    # A failed/missing classifier must never leave the required check skipped.
+    if: ${{ !cancelled() }}
+    runs-on: >-
+      ${{ (needs.scope.result != 'success' || needs.scope.outputs.mode == 'portable' ||
+           (github.event_name == 'push' && needs.scope.outputs.mode == 'reuse')) && 'ubuntu-latest' || 'macos-26' }}
     timeout-minutes: 20
-
     steps:
+      - name: Require successful Linux checks
+        env:
+          RESULT: ${{ needs.scope.result }}
+        run: test "$RESULT" = success
       - name: Check out repository
+        if: runner.os == 'macOS'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Validate and test source on macOS
-        run: bash Scripts/ci-check.sh
-      - name: Select SDK checks for monitoring changes
-        id: probe
+      - name: Verify tree ${{ needs.scope.outputs.tree }} for PR ${{ github.event.pull_request.number || 0 }}
+        if: runner.os == 'macOS'
         env:
-          REQUESTED: ${{ inputs.sentry_probe || false }}
+          EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
         run: |
-          if [[ "$REQUESTED" == true ]] || { [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-            ! git diff --quiet HEAD^ HEAD -- Sources/MiniTools/Shared/Diagnostics \
-              Sources/MiniTools/{App/AppDelegate,Shared/Settings/MonitoringSettingsSection}.swift \
-              Scripts/sentry_*.py Tests/MiniToolsTests/Shared/{DeviceMonitoringFile,SentryConfiguration}Tests.swift; }; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Verify synthetic SDK payloads and build both arm64 executables
-        if: steps.probe.outputs.enabled == 'true'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
+      - name: Validate source and run the selected suite
+        if: runner.os == 'macOS'
+        id: tests
         env:
+          MODE: ${{ needs.scope.outputs.mode }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          bash Scripts/ci-check.sh platform
+          if [[ "$MODE" == swift ]]; then
+            swift test
+          else
+            bash Scripts/ci-check.sh probe
+            echo "probe=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Match both arm64 test executables to their symbols
+        if: steps.tests.outputs.probe == 'true'
+        run: |
           set -euo pipefail
-          python3 Scripts/sentry_probe.py
-          args=(-c release --triple arm64-apple-macosx26.0 -Xswiftc -g)
-          swift build "${args[@]}"
-          bin=$(swift build "${args[@]}" --show-bin-path)
+          bin=$(swift build -c release --triple arm64-apple-macosx26.0 --show-bin-path)
           archive="$RUNNER_TEMP/miniTools.app/Contents"
           mkdir -p dist/probe/symbols "$archive/MacOS"
+          export VERSION
+          VERSION=$(python3 Scripts/release_version.py source)
           cp Support/Info.plist "$archive/"
+          plutil -replace CFBundleVersion -string "20$VERSION.$GITHUB_RUN_NUMBER" "$archive/Info.plist"
           for name in MiniTools MiniToolsPowerHelper; do
             cp "$bin/$name" "$archive/MacOS/"
             dsymutil "$bin/$name" -o "dist/probe/symbols/$name.dSYM"
           done
           ditto -c -k --keepParent "$RUNNER_TEMP/miniTools.app" "$RUNNER_TEMP/unsigned-probe.zip"
-          export VERSION
-          VERSION=$(plutil -extract CFBundleShortVersionString raw Support/Info.plist)
-          python3 Scripts/sentry_symbols.py --archive "$RUNNER_TEMP/unsigned-probe.zip" --symbols dist/probe/symbols
+          python3 -m Scripts.sentry_symbols --archive "$RUNNER_TEMP/unsigned-probe.zip" --symbols dist/probe/symbols
       - name: Retain only sanitized SDK receipts and test symbols
-        if: steps.probe.outputs.enabled == 'true'
+        if: steps.tests.outputs.probe == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: sdk-probe-${{ github.event.pull_request.head.sha || github.sha }}

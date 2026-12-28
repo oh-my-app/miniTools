@@ -6,6 +6,7 @@
 
 ### 设置与授权
 
+- `AppVersion` 只移除有效 `yyMMdd.x.0` 的 Apple 补位。通用设置、窗口诊断和 Sparkle 显示委托共用此转换。比较更新仍使用 `CFBundleVersion`，不截短内部构建号。发行版本与 appcast 约定见 `DISTRIBUTION.md`。
 - 通用显示登录启动、辅助功能和输入监控状态及应用短版本号，不显示构建号。查询随设置出现/应用回到前台刷新，授权请求只由明确点击发起，不加后台轮询。
 - 「编码与工具」设置分类容纳统一面板快捷键与 JPEG 压缩质量，不改变「编码与转换」功能名或统一面板上次页签行为。
 - 「键盘映射」分别保存十一条可选规则，默认均关闭：命令/Shift 加 Esc 对应同修饰键加反引号、仅 Safari 的命令 Q 隐藏、Caps Lock 作为限定前缀（只路由 miniTools 已注册的四修饰键快捷键和另行启用的 Homerow/Ghostty 四个精确映射）、独立的单按 Caps Lock 输入法切换、300ms 内双击右 Command 打开 Bundle ID 为 `com.openai.codex` 的应用；Homerow 三键组将四修饰键加 M/逗号/句号精确映射为 Control 加同键，Ghostty 一键将四修饰键加斜杠映射为 Control 加斜杠。后两组物理四修饰键组合全局生成对应 Control 事件，目标应用自行处理，单独开关；启用 Caps 前缀时相同按键也可通过 Caps 触发，和已注册的 miniTools 四修饰键冲突时优先 miniTools。单按切换只在独立规则启用且没有组合按键时使用 Text Input Source API 切到英文布局或先前使用的输入法，保留 `capsLockPreviousInputSourceID`；不向其他应用透传通用 Hyper。macOS 自身的 Caps Lock 切换输入法选项由用户在系统设置中关闭，应用不修改系统偏好。通过 Caps 事件的新状态恢复按下前的锁定状态，不能从可能已切换的 HID 状态反推旧值；HID 松键早于 session 事件时只使用首个迟到事件，不能将第二个事件当作新一次按压。只监听启用规则，未命中事件原样放行；保持原有快捷键录制和尺寸与位置快捷键。Karabiner 中相同的规则由用户在体验前停用，不自动修改其他程序配置。
@@ -74,7 +75,7 @@
 - `SentryMonitoring` 在主线程管理 `assassinor/minitools` 的 Cocoa SDK。主程序启动时取出并清除 `SENTRY_DSN`，`SENTRY_DISABLED=1` 优先。`DeviceMonitoringFile` 仅读取当前账户的 `~/Library/Application Support/com.omzcj.minitools/Monitoring/sentry.conf`。没有配置时保持关闭，仍允许受信任的启动进程注入或用户通过 `SecureField` 仅本次授权。提交或离开页面清空输入，不把输入写到磁盘。可识别的 Sentry Cloud DSN 文本、HTML、RTF 表示跳过历史采集，不能据此假设其他应用或系统剪贴板安全。
 - 设备配置在启动时一次读取。`com.omzcj.minitools` 归当前用户所有且组和其他用户不可写。`Monitoring` 和文件必须为当前有效 UID 所有，权限分别为 `0700`、`0600`，无额外 ACL。使用 `O_NOFOLLOW_ANY`、目录描述符、`openat` 和 `fstat` 检查路径，拒绝软链接、文件硬链接及非普通文件。文件上限 1024 字节，UTF-8 单行 `SENTRY_DSN=<Sentry Cloud HTTPS DSN>` 或 `disabled`，允许一个结尾 LF，不接受空白、引号、注释或其他键。已有文件优先于启动注入，停用或不安全、不可读、格式错误时关闭且禁止回退。不要通过偏好、钥匙串、全局环境、日志、参数或 helper 传递凭据。
 - 应用只在用户明确确认设备停用时创建或替换文件，先结束会话，再在同一私有目录独占创建临时文件，写 `disabled`、同步、原子替换并回读。失败时本次仍停用，但必须提示下次启动前核查。正常退出只关闭 SDK。文件由设备用户主动下发，跨更新生效，禁止把它加入备份同步、打包或 CI。无界面验收命令见 `DISTRIBUTION.md`。
-- `SENTRY_ENVIRONMENT` 只接受 production（默认）、staging、development、test。`SENTRY_RELEASE` 默认 `com.omzcj.minitools@<CFBundleShortVersionString>`，只接受产品日期版本格式。非生产测试可追加 `-ci.<12 位源码 SHA>`。Beta 和稳定包相同，运行环境不能由下载渠道推断。无效配置拒绝启用。
+- `SENTRY_ENVIRONMENT` 只接受 production（默认）、staging、development、test。`SENTRY_RELEASE` 默认 `com.omzcj.minitools@<yyMMdd.x>`，与协调器保留的两段公开版本一致。仅缓存的旧崩溃可保留先前的四段版本。非生产测试可追加 `-ci.<12 位源码 SHA>`。Beta 和稳定包相同，运行环境不能由下载渠道推断。无效配置拒绝启用。
 - 手工开始和结束 Release Health 会话，停用或退出时关闭 SDK。会话含 SDK 随机安装标识，已启用时 SDK 可缓存崩溃和未发送数据。崩溃可能在下次启用时提交，保留合法的原版本和环境。helper 本身不启动 SDK。
 - 错误采样 100%，仅允许原生 fatal、固定历史存储读写错误和 staging 的 `MiniToolsSDKSmoke`。取消不报错。测试错误及耗时必须带 `sentry_test=true`。`ResponsivenessMetrics` 仅为历史索引、剪贴板处理、OCR、Safari 扫描开启 5% 手工 trace。关闭自动埋点、网络、文件、日志、默认 PII 和 breadcrumbs。`beforeSend` 重建错误和标签，删除用户、请求、参数、环境、消息、异常原文、上下文、路径、线程名、源码和寄存器，保留符号化所需地址与镜像 UUID。结束计时前清理根 span 数据，避免序列化时重新附加线程信息。
 - 源码 CI 使用真实 SDK、回环接收器和隔离缓存，验证隐私哨兵、staging 错误、会话及计时。只有该测试强制采样。不得将回环证据、测试符号或发布记录当作桌面运行时上报。生产归档、提交映射与恢复见 `DISTRIBUTION.md`。
@@ -177,6 +178,8 @@
 以下类型是跨界面的事实来源，修改时不要在其他位置复制常量：
 
 - `AppSettings`：UserDefaults 设置、默认值和旧版本迁移。
+- `SettingsView` 负责导航。功能页订阅各自控制器，历史和统计的清除确认分开管理。录制行统一使用 `ShortcutSettingsRow`。
+- `ShortcutRegistry` 在主线程按目标管理 Carbon 注册、配置、冲突和长按。以实际注册结果驱动 Caps 路由和菜单，剪贴板键不接受 Caps 前缀。批量恢复只释放有变化的窗口键，整组成功才持久化，冲突时尝试恢复之前的注册。Carbon 注册代次、映射监听代次分别使过期回调失效。Caps 和物理长按按来源配对，停止或重配时取消受影响的动作。
 - `AppCommand`：快捷键与鼠标绑定可调用的统一动作模型。
 - `WindowControlCatalog` / `ComposedWindowControlCatalog`：共享跨屏及尺寸与位置的动作描述、顺序和默认快捷键。
 - `TextActionCatalog` / `ImageActionCatalog`：编码与转换动作目录。
