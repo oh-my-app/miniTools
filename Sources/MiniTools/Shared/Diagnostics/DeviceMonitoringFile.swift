@@ -123,6 +123,7 @@ struct DeviceMonitoringFile {
         guard let acl = acl_get_fd(fd) else { return errno == ENOENT }
         defer { acl_free(UnsafeMutableRawPointer(acl)) }
         var entry: acl_entry_t?
-        return acl_get_entry(acl, ACL_FIRST_ENTRY, &entry) == -1 && errno == EINVAL
+        let first = Int32(truncatingIfNeeded: ACL_FIRST_ENTRY.rawValue)
+        return acl_get_entry(acl, first, &entry) == -1 && errno == EINVAL
     }
 }
