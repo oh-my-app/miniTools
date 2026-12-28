@@ -8,13 +8,21 @@ module MiniToolsReleaseMetadata
     end
 
     head, status = Open3.capture2e("git", "-C", root, "rev-parse", "HEAD")
-    unless status.success? && head.strip == candidate_commit
+    release = JSON.parse(metadata) if metadata
+    if release && release.key?("base")
+      # Keep the workflow's trusted HEAD. Only the index and worktree carry candidate inputs.
+      tree, tree_status = Open3.capture2e("git", "-C", root, "write-tree")
+      _, clean = Open3.capture2e("git", "-C", root, "diff", "--quiet", "--")
+      unless status.success? && head.strip == release.fetch("base") && tree_status.success? &&
+             tree.strip == release.fetch("tree") && clean.success?
+        raise ArgumentError, "Signing inputs do not match the candidate tree"
+      end
+    elsif !status.success? || head.strip != candidate_commit
       raise ArgumentError, "Checkout does not match the candidate commit"
     end
 
     # Compact candidates can have a synthetic anchor or merge as their parent.
-    if metadata
-      release = JSON.parse(metadata)
+    if release
       unless release.fetch("candidate") == candidate_commit && release.fetch("source").match?(/\A[0-9a-f]{40}\z/)
         raise ArgumentError, "Release metadata does not match the candidate"
       end

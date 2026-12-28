@@ -9,7 +9,7 @@ REPOSITORY = "oh-my-brew/miniTools"
 POLICY = {".github/workflows/ci.yml", "Scripts/ci_scope.py", "Scripts/ci-check.sh"}
 PORTABLE = {
     "AGENTS.md", "DISTRIBUTION.md", "LICENSE", "README.md", "THIRD_PARTY_NOTICES.md",
-    "Gemfile", "Gemfile.lock", ".github/dependabot.yml", ".github/workflows/release-request.yml",
+    "Gemfile", "Gemfile.lock", ".github/dependabot.yml",
 }
 PROBE = {
     "Package.swift", "Package.resolved", "Scripts/ci-check.sh", ".github/workflows/ci.yml",

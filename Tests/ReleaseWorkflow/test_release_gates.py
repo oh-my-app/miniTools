@@ -18,36 +18,31 @@ def workflow(name):
 
 
 class ReleaseGateTests(unittest.TestCase):
-    def test_signal_is_unprivileged_and_only_for_ready_labeled_sources(self):
-        signal = workflow("release-request")
-        self.assertEqual(signal["name"], "Release request")
-        self.assertEqual(signal["permissions"], {})
-        self.assertEqual(signal["on"], {"pull_request": {
-            "types": ["labeled", "synchronize", "ready_for_review"], "branches": ["master"]}})
-        self.assertEqual(list(signal["jobs"]), ["request"])
-        request = signal["jobs"]["request"]
-        self.assertNotIn("permissions", request)
-        for check in ["head.repo.full_name == github.repository", "!github.event.pull_request.draft",
-                      "!startsWith(github.head_ref, 'release/auto-')", "github.event.label.name == 'release'",
-                      "contains(github.event.pull_request.labels.*.name, 'release')"]:
-            self.assertIn(check, request["if"])
-        self.assertEqual(len(request["steps"]), 1)
-        step = request["steps"][0]
-        self.assertNotIn("uses", step)
-        self.assertNotIn("${{", step["run"])
-        self.assertTrue(step["run"].startswith("echo "))
+    def test_only_new_writer_labels_or_exact_dispatch_can_request_a_candidate(self):
+        beta = workflow("beta")
+        self.assertFalse((WORKFLOWS / "release-request.yml").exists())
+        self.assertEqual(set(beta["on"]), {"pull_request_target", "workflow_dispatch"})
+        self.assertEqual(beta["on"]["pull_request_target"], {"types": ["labeled"], "branches": ["master"]})
+        self.assertTrue(beta["on"]["workflow_dispatch"]["inputs"]["source_ref"]["required"])
+        self.assertNotIn("allow-unsafe-pr-checkout", str(beta))
+        prepare = beta["jobs"]["prepare"]
+        for check in ["github.repository == 'oh-my-brew/miniTools'", "github.event_name == 'workflow_dispatch'",
+                      "github.event_name == 'pull_request_target'", "github.event.action == 'labeled'",
+                      "github.event.label.name == 'release'", "github.event.repository.default_branch",
+                      "pull_request.base.ref == github.event.repository.default_branch",
+                      "pull_request.head.repo.full_name == github.repository", "!github.event.pull_request.draft",
+                      "!startsWith(github.event.pull_request.head.ref, 'release/auto-')"]:
+            self.assertIn(check, prepare["if"])
+        checkout, request = prepare["steps"]
+        self.assertEqual(checkout["with"]["repository"], "oh-my-infra/brew-ci")
+        self.assertFalse(checkout["with"]["persist-credentials"])
+        self.assertEqual(request["env"]["PROTECTED_RELEASE_REQUEST"], "1")
+        self.assertEqual(request["run"], "python3 .release-automation/scripts/fast_release.py prepare")
 
     def test_only_default_branch_prepares_and_empty_candidates_do_nothing(self):
         beta = workflow("beta")
-        self.assertEqual(set(beta["on"]), {"workflow_run", "workflow_dispatch"})
-        self.assertEqual(beta["on"]["workflow_run"], {"workflows": ["Release request"], "types": ["completed"]})
         jobs = beta["jobs"]
         prepare = jobs["prepare"]
-        for check in ["github.event.repository.default_branch", "workflow_run.conclusion == 'success'",
-                      "workflow_run.event == 'pull_request'", "workflow_run.path == '.github/workflows/release-request.yml'",
-                      "workflow_run.run_attempt == 1", "workflow_run.head_repository.full_name == github.repository"]:
-            self.assertIn(check, prepare["if"])
-        self.assertEqual(prepare["steps"][0]["with"]["repository"], "oh-my-infra/brew-ci")
         self.assertEqual(prepare["steps"][1]["env"]["CANDIDATE_SKIP_PR_CI"], "1")
         self.assertEqual(prepare["steps"][1]["env"]["VERSION_SCHEME"], "compact")
         feed = next(step["run"] for step in jobs["package"]["steps"] if "generate_appcast" in step.get("run", ""))
@@ -57,13 +52,64 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertIn('sign_update" --ed-key-file - --verify "dist/miniTools-$VERSION.zip"', feed)
         for job in ["test", "security", "package", "beta", "promote"]:
             self.assertEqual(jobs[job]["if"], "needs.prepare.outputs.candidate != ''")
-        for job in ["test", "security", "package"]:
+        for job in ["test", "security"]:
             self.assertEqual(jobs[job]["steps"][0]["with"]["ref"], "${{ needs.prepare.outputs.candidate }}")
         self.assertEqual(jobs["security"]["strategy"]["matrix"]["language"], ["actions", "ruby"])
         scan = jobs["security"]["steps"][-1]["with"]
         self.assertEqual(scan["sha"], "${{ needs.prepare.outputs.candidate }}")
         self.assertEqual(scan["ref"], "refs/heads/release/auto-${{ github.run_id }}")
-        self.assertEqual(jobs["promote"]["needs"], ["prepare", "test", "security", "beta"])
+        self.assertEqual(jobs["promote"]["needs"], ["prepare", "test", "report", "security", "beta"])
+
+    def test_tests_and_status_writer_share_no_runner_or_test_outputs(self):
+        jobs = workflow("beta")["jobs"]
+        test, report = jobs["test"], jobs["report"]
+        self.assertEqual(test["permissions"], {"contents": "read"})
+        self.assertNotIn("outputs", test)
+        self.assertNotIn("secrets.", str(test))
+        self.assertNotIn("github.token", str(test))
+        self.assertFalse(test["steps"][0]["with"]["persist-credentials"])
+        self.assertIn("HEAD^{tree}", test["steps"][1]["run"])
+        self.assertEqual(report["needs"], ["prepare", "test"])
+        self.assertEqual(report["runs-on"], "ubuntu-latest")
+        self.assertEqual(report["permissions"], {"statuses": "write", "pull-requests": "read"})
+        self.assertIn("!cancelled()", report["if"])
+        self.assertIn("needs.prepare.outputs.candidate != ''", report["if"])
+        step, = report["steps"]
+        self.assertNotIn("uses", step)
+        self.assertEqual(step["env"]["OUTCOME"], "${{ needs.test.result }}")
+        self.assertNotIn("needs.test.outputs", str(report))
+
+    def test_only_trusted_inputs_and_signing_job_artifact_reach_publication(self):
+        jobs = workflow("beta")["jobs"]
+        package = jobs["package"]
+        self.assertEqual(package["steps"][0]["with"]["ref"], "${{ github.sha }}")
+        self.assertEqual(package["steps"][0]["with"]["fetch-depth"], 0)
+        self.assertNotIn("GH_TOKEN", package["env"])
+        self.assertNotIn("actions/cache", str(package))
+        self.assertNotIn("bundler-cache", str(package))
+        steps = package["steps"]
+        commands = [s.get("run", "") for s in steps]
+        stage = next(i for i, cmd in enumerate(commands) if "stage_release_inputs.py" in cmd)
+        compile_step = next(i for i, cmd in enumerate(commands) if "--compile-only" in cmd)
+        first_secret = next(i for i, step in enumerate(steps) if "secrets." in str(step))
+        self.assertLess(stage, compile_step)
+        self.assertLess(compile_step, first_secret)
+        self.assertIn("fast_release.py check", commands[first_secret])
+        signing = steps[commands.index("bundle exec fastlane fast_beta")]
+        self.assertEqual(signing["env"]["MINITOOLS_USE_COMPILED_IMAGES"], "1")
+        self.assertNotIn("swift test", str(package))
+        self.assertEqual(package["outputs"]["artifact"], "${{ steps.archive.outputs.artifact-id }}")
+        archive, = [s for s in steps if s.get("id") == "archive"]
+        self.assertTrue(archive["uses"].startswith("actions/upload-artifact@"))
+        beta = jobs["beta"]
+        self.assertEqual(beta["needs"], ["prepare", "package"])
+        download, = [s for s in beta["steps"] if s.get("uses", "").startswith("actions/download-artifact@")]
+        self.assertEqual(download["with"]["artifact-ids"], "${{ needs.package.outputs.artifact }}")
+        self.assertNotIn("name", download["with"])
+        for job in ("prepare", "beta", "promote"):
+            for step in jobs[job]["steps"]:
+                if step.get("uses", "").startswith("actions/checkout@"):
+                    self.assertEqual(step["with"]["repository"], "oh-my-infra/brew-ci")
 
     def test_required_pr_check_defaults_to_macos_and_uses_the_base_policy(self):
         ci, codeql = workflow("ci"), workflow("codeql")
@@ -113,14 +159,14 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(candidate["steps"][1]["run"].splitlines()[-1], "bash Scripts/ci-check.sh")
 
     def test_status_requires_exact_pr_checkout_result_and_receipt(self):
-        report = workflow("beta")["jobs"]["test"]["steps"][-1]["run"]
+        report = workflow("beta")["jobs"]["report"]["steps"][0]["run"]
         # Exercise the actual report step with no credentials and no network.
         mocks = r'''
-git() { echo "$CHECKOUT"; }
 sleep() { :; }
 gh() {
     case "$*" in
-        *pulls/42*) echo "$PR_HEAD" ;;
+        *pulls/42*) jq -n --arg sha "$PR_HEAD" --arg branch "$BRANCH" \
+            '{state:"open",draft:false,base:{ref:"master"},head:{repo:{full_name:"owner/repo"},ref:$branch,sha:$sha}}' ;;
         *"POST repos/owner/repo/statuses/$CANDIDATE "*)
             printf '%s\n' "$*" >> posts
             echo 123 ;;
@@ -131,18 +177,19 @@ gh() {
     esac
 }
 '''
-        for pr, checkout, outcome, receipt, posted, success in [
-            ("head", "head", "success", "123", "success", True),
-            ("other", "head", "success", "123", None, False),
-            ("head", "other", "success", "123", "failure", False),
-            ("head", "head", "failure", "123", "failure", False),
-            ("head", "head", "success", "456", "success", False),
+        for pr, branch, outcome, receipt, posted, success in [
+            ("head", "release/auto-99", "success", "123", "success", True),
+            ("other", "release/auto-99", "success", "123", None, False),
+            ("head", "release/auto-98", "success", "123", None, False),
+            ("head", "release/auto-99", "failure", "123", "failure", False),
+            ("head", "release/auto-99", "success", "456", "success", False),
         ]:
-            with self.subTest(pr=pr, checkout=checkout, outcome=outcome, receipt=receipt), \
+            with self.subTest(pr=pr, branch=branch, outcome=outcome, receipt=receipt), \
                     tempfile.TemporaryDirectory() as directory:
                 env = dict(PATH=os.environ["PATH"], GITHUB_SERVER_URL="https://example.invalid",
-                           GITHUB_REPOSITORY="owner/repo", GITHUB_RUN_ID="99", RELEASE_JSON='{"pr":42}',
-                           CANDIDATE="head", PR_HEAD=pr, CHECKOUT=checkout, OUTCOME=outcome, RECEIPT=receipt)
+                           GITHUB_REPOSITORY="owner/repo", GITHUB_RUN_ID="99",
+                           RELEASE_JSON='{"pr":42,"candidate":"head","run_id":99}',
+                           CANDIDATE="head", PR_HEAD=pr, BRANCH=branch, OUTCOME=outcome, RECEIPT=receipt)
                 result = subprocess.run(["bash", "-c", mocks + report], cwd=directory, env=env,
                                         capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode == 0, success, result.stderr)

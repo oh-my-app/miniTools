@@ -59,7 +59,8 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 - brew-ci 使用 `VERSION_SCHEME=compact` 按上海日期分配 `yyMMdd.x`，序号跨日递增。用两段版本命名公开制品、标签、应用展示和 Sentry release。Apple 短版本补 `.0`，Sparkle 内部版本为 `20${version}.${GITHUB_RUN_NUMBER}`。更新源调整展示后都要重新签名并验签。不可把源码 plist 用作编号计数器。
 
 - 发行入口、候选身份与失败恢复统一见 [DISTRIBUTION.md](DISTRIBUTION.md)，从准确源码请求Actions独立候选。
-- `release-request.yml` 仅用无权限、无 checkout 的 PR 信号。默认分支 `beta.yml` 从 `workflow_run` 或手动准确 SHA 进入固定版 brew-ci。只对自动生成的候选版本提交启用 `CANDIDATE_SKIP_PR_CI=1`。禁止普通 PR 按分支名跳过检查，候选必须实际运行测试和 CodeQL 并回读准确 SHA 的必需状态。
+- 默认分支 `beta.yml` 只接受 `pull_request_target` 的 `labeled` 或手动准确 SHA。固定版 brew-ci 通过 `PROTECTED_RELEASE_REQUEST=1` 复核同仓、writer 和当次授权的 PR head。更新 head 必须重新加 `release` 标签。不得在准备、回写或发布作业执行 PR 代码。候选测试仅有只读权限，独立 Linux 作业回写准确 SHA 的必需状态。只对自动候选版本提交启用 `CANDIDATE_SKIP_PR_CI=1`，候选仍须实际测试和 CodeQL。
+- 打包以工作流的受信主线 SHA 为 HEAD。只载入允许的普通源码、文档与保留版本的 plist，核对候选 tree。加载凭据前完成编译，签名不启动候选程序、不执行候选脚本或测试、不使用共享构建缓存。Beta 只下载打包作业返回的制品 ID。
 - Beta构建与质量检查并行；必需检查通过后自动提升同一ZIP，不等人工批准、不依赖发布代理。
 - 保留Developer ID、Team ID、helper身份、Apple公证、stapling、Sparkle签名与必要CI；取消额外Git标签签名门禁不改变应用签名要求。
 - 过期候选不得写feed或正式版；不重建或覆盖已发布制品。产品Release不等待Tap、不升级设备、不发送飞书通知。

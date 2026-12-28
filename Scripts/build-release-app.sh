@@ -8,7 +8,11 @@ HELPER_EXECUTABLE_NAME="MiniToolsPowerHelper"
 APP_DIR="${APP_OUTPUT_PATH:-"$ROOT/dist/miniTools.app"}"
 BUILD_DIR="$ROOT/.build/release-arm64"
 DEBUG_SYMBOLS_DIR="${DEBUG_SYMBOLS_DIR:-"$ROOT/dist/symbols"}"
-SIGN_IDENTITY="${CODE_SIGN_IDENTITY:?Set CODE_SIGN_IDENTITY to a code-signing identity.}"
+if [[ "${2:-}" == --compile-only ]]; then
+    APP_BUILD="20$VERSION.${GITHUB_RUN_NUMBER:?Missing run number.}"
+else
+    SIGN_IDENTITY="${CODE_SIGN_IDENTITY:?Set CODE_SIGN_IDENTITY to a code-signing identity.}"
+fi
 
 python3 "$ROOT/Scripts/release_version.py" "$VERSION" "${APP_BUILD:?Set APP_BUILD to the Sparkle build number.}"
 
@@ -20,8 +24,18 @@ BUILD_ARGUMENTS=(
     -Xswiftc
     -g
 )
-swift build "${BUILD_ARGUMENTS[@]}"
-BIN_DIR="$(swift build "${BUILD_ARGUMENTS[@]}" --show-bin-path)"
+if [[ "${MINITOOLS_USE_COMPILED_IMAGES:-}" == 1 ]]; then
+    BIN_DIR="${MINITOOLS_COMPILED_BIN_DIR:?Missing precompiled release images.}"
+    [[ "$BIN_DIR" == "$BUILD_DIR/"* ]] || exit 1
+else
+    swift build "${BUILD_ARGUMENTS[@]}" --force-resolved-versions
+    BIN_DIR="$(swift build "${BUILD_ARGUMENTS[@]}" --show-bin-path)"
+    if [[ "${2:-}" == --compile-only ]]; then
+        [[ "$BIN_DIR" == "$BUILD_DIR/"* && "$BIN_DIR" != *$'\n'* ]] || exit 1
+        printf 'MINITOOLS_COMPILED_BIN_DIR=%s\n' "$BIN_DIR" >> "${GITHUB_ENV:?Missing Actions environment file.}"
+        exit 0
+    fi
+fi
 
 EXECUTABLE_PATH="$BIN_DIR/$EXECUTABLE_NAME"
 HELPER_EXECUTABLE_PATH="$BIN_DIR/$HELPER_EXECUTABLE_NAME"

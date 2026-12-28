@@ -2,11 +2,9 @@
 
 ## 自动发行（2026-10-25 用户决定）
 
-开发完成后立即从固定源码提交启动 `.github/workflows/beta.yml`，不等源码 CI 或人工体验确认。
-面向 `master` 的同仓非草稿开发 PR 添加 `release` 标签后，更新源码或从草稿转为就绪也会请求候选。
-`release-request.yml` 只发出 `Release request` 信号，无令牌权限、不 checkout、不上传制品。
-默认分支 `beta.yml` 监听 `workflow_run.completed`，限定成功的首次同仓 PR 信号及准确工作流路径。
-固定版 brew-ci 复核发起人写权限、唯一开放 PR、分支、最新 SHA、标签与草稿状态。重复或已失效的请求不生成候选，后续任务均要求非空候选 SHA。撤标、关闭、转为草稿或变更 head 后旧请求不能继续发布。
+收到发行授权后，从默认分支 `.github/workflows/beta.yml` 请求固定源码。仓库策略允许 `pull_request_target` 和 `workflow_dispatch`。标签入口仅监听面向 `master` 的 `labeled`，同仓 writer 在非草稿开发 PR 上明确添加 `release` 时才申请候选。新提交或草稿转就绪不会触发发行，需移除并重新添加标签。
+
+四处 brew-ci checkout 固定 `aebdec7270d8741d111fd34b64d2926e15b95e1c`。`prepare` 设置 `PROTECTED_RELEASE_REQUEST=1`，只执行固定协调器，复核受信 workflow、默认分支 SHA、事件发起人写权限、唯一开放 PR、分支、标签及当次授权的完整 head。重复或已失效请求不生成候选。撤标、撤权、关闭、转为草稿或变更 head 后旧请求不能继续发布。
 
 仓库 writer 也可从默认分支对本仓库分支的准确 head 单次派发。不要为同一请求同时使用两个入口。
 
@@ -14,12 +12,15 @@
 gh workflow run beta.yml --ref master --field source_ref=<40位准确源码SHA>
 ```
 
+非主线源码及合入候选前的父提交都要与工作流基线逐项比较。只允许 `Sources/`、`Tests/MiniToolsTests/` 内普通 Swift 文件和根目录、`docs/` 下的普通 Markdown 文件变更。构建脚本、依赖、工作流、链接及其他受保护输入须先经审核合入，再派发主线 SHA。不得放宽仓库策略或为标签入口允许不安全的 PR checkout。
+
 - 受信任默认分支 workflow 调用固定 SHA 的 brew-ci 协调脚本，创建独立 `release/auto-<run-id>` 分支与候选 PR，不回写开发分支或本地工作树。按上海日期预留 `yyMMdd.x`，候选 PR 指向准确 commit/tree。组织允许相关权限，只在这两个产品仓库启用 Actions 创建候选 PR。
 - 包构建与单元/回归测试、CodeQL 快速语言扫描并行。Beta 只等包和必要分发验证，不等质量测试；Beta 可在安装体验前因 CI 已通过而自动提升。
 - Beta、manifest、SHA 不可覆盖。重试已存在的 Beta 时下载原制品，不重新构建。失败保留候选与 CI 证据；修复后创建新版本，旧版本不覆盖。
 - `release-state` 分支保留最新候选与版本预留。准备候选、移动 Beta feed、正式提升共用 publication concurrency；构建/测试不持有发布锁。发布前核对候选身份及开发 PR 最新 head，已取代候选不得写 feed 或正式版。
 - 自动测试报告到准确候选 SHA，保留原有严格分支保护。CI 成功后以 squash 合入候选 PR，要求合入 tree 与已测试候选 tree 完全一致；有冲突或并发基线变化时停止，不绕过保护，不把不同源码当作同一候选。
-- `CANDIDATE_SKIP_PR_CI=1` 仅让协调器为自动候选的版本提交添加 `[skip ci]`，避免 bot PR 再产生待批准的 CI 和 CodeQL。普通 PR 不按来源分支名跳过测试。候选测试、Actions/Ruby CodeQL 和打包分别核验 checkout，扫描结果关联候选 ref/SHA。测试后回读 `Build and test` 的 SHA、状态 ID、结果和本次 run 链接。若必需状态缺失或保护规则仍阻止合入，应停止提升、核对状态并修复，不批准替代作业或绕过保护。
+- `CANDIDATE_SKIP_PR_CI=1` 仅让协调器为自动候选的版本提交添加 `[skip ci]`，避免 bot PR 再产生待批准的 CI 和 CodeQL。普通 PR 不按来源分支名跳过测试。候选测试在只读 macOS 作业中核对准确 SHA 和 tree，Actions/Ruby CodeQL 关联候选 ref/SHA。独立 Linux `report` 不 checkout，只依据 `needs.test.result` 及准备阶段元数据核对候选 PR，再回读 `Build and test` 的 SHA、状态 ID、结果和本次 run 链接。失败、取消、回执不一致均禁止提升。
+- 打包 checkout 保持触发时的 `github.sha`。受信 `Scripts/stage_release_inputs.py` 仅载入允许的变更和只改预留短版本的 plist，拒绝链接及模式变化，要求 Git index 和工作区匹配候选 tree。加载签名凭据前安装锁定依赖并编译一次，不恢复共享构建缓存。Fastlane 再核对 tree，直接签署这两份编译产物，不执行候选脚本、测试或程序。Beta 只下载此次打包作业返回的不可变制品 ID。ID 缺失或无效时停止。
 - 正式版从 GitHub 下载 Beta 原制品，验证 manifest 和 SHA，然后发布相同字节；不重新构建、签名或公证。正式标签指向同 tree 的合入 commit，manifest 保留 source/candidate 身份。
 - 不要求 Git 标签签名，不为此维护额外密钥；正式标签仍不可覆盖，指向受保护合入且 tree 与候选一致的 commit。应用签名、公证及更新签名不受此简化影响。
 - 不再需要发布 subagent、`release-approved` 标签、人工复制候选 SHA 批准或单独 Promote 派发。失败任务可从同一 Actions run 重跑；新源码使用新请求。产品 Release 完成不等待 Tap，不升级设备，不发送飞书通知。
@@ -70,8 +71,8 @@ CI 不注入运行时 DSN，app、Info.plist 和 PowerHelper 不含凭据。默�
    真实 Cocoa SDK 仅向本机回环地址发送合成数据。保留一天的 `sdk-probe-<源码 SHA>` 包含
    脱敏收据及未签名测试构建的两个 dSYM。真实 smoke 仅转发核验过的 staging 合成数据，
    复核 `sentry_test=true`、CI 版本、Issue、会话与计时。测试符号与正式符号分开核验。
-2. `beta.yml` 用固定的 brew-ci 提交 `621c6617d61a31229673464de1ca3776e7b1aba9`。
-   测试回写前核对候选 PR head 和 checkout SHA，回读同一提交的 `Build and test` 状态。
+2. `beta.yml` 的打包和 Sentry 回写使用本页「自动发行」中固定的同一版 brew-ci。
+   只读测试核对 checkout SHA，独立写状态作业复核候选 PR head 并回读同一提交的 `Build and test`。
    公证完成后 `Scripts/sentry_symbols.py` 校验 ZIP 版本、主程序和 PowerHelper 的 arm64 UUID、
    对应 dSYM 的 DWARF 信息。符号及 `debug-ids.json` 在独立 Artifact 保留七天，不随 ZIP 发布。
    配置 Actions Secret `SENTRY_AUTH_TOKEN` 后，校验 Darwin arm64 Sentry CLI 4.9.0 的 SHA-256，
@@ -149,7 +150,7 @@ Swift 常规 CI 保留单元测试所需编译；发行配置的 arm64 构建由
 
 普通 PR 始终保留 `Build and test`。Linux 读取 `master` 基线的 `Scripts/ci_scope.py`，
 校验 GitHub 合并提交的两个父 SHA。用 NUL 分隔的完整 Git 差异检查增删和改名两侧。
-仅白名单内的文档、Gemfile、Dependabot 配置、只读发行信号或发行回归测试可仅在 Linux 完成。
+仅白名单内的文档、Gemfile、Dependabot 配置或发行回归测试可仅在 Linux 完成。
 其他改动仍在 `macos-26` 运行 Swift 测试。基线策略或差异不可用时，回退完整 Mac 检查和诊断探测。
 PR 与主线的便携检查运行 `bash Scripts/ci-check.sh portable`，包括差异、plist、Shell、Ruby 和发行回归。
 发行候选继续无参数执行该脚本，独立验证准确候选 SHA。测试失败保留证据并修复。

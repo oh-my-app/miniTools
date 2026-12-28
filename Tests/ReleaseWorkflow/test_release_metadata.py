@@ -1,6 +1,8 @@
 """Exercise release metadata with real local Git objects, never signing or publishing."""
 import os
 import json
+import plistlib
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -61,6 +63,110 @@ class ReleaseMetadataTests(unittest.TestCase):
         result = self.metadata(self.repo, self.parent)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Checkout does not match', result.stderr)
+
+    def stage_inputs(self, change=None, wrong_tree=False):
+        info = self.repo / 'Support/Info.plist'
+        info.parent.mkdir()
+        values = dict(CFBundleIdentifier='test', CFBundleShortVersionString='261228.1.0')
+        info.write_bytes(plistlib.dumps(values))
+        sources = self.repo / 'Sources'
+        sources.mkdir()
+        (sources / 'Old.swift').write_text('old')
+        self.git(self.repo, 'add', '.')
+        self.commit('trusted base')
+        base = self.git(self.repo, 'rev-parse', 'HEAD').stdout.strip()
+        values['CFBundleShortVersionString'] = '261229.2.0'
+        info.write_bytes(plistlib.dumps(values))
+        (sources / 'Old.swift').unlink()
+        (sources / 'New.swift').write_text('new')
+        if change:
+            change(self.repo)
+        self.git(self.repo, 'add', '.')
+        self.commit('reserved candidate')
+        candidate = self.git(self.repo, 'rev-parse', 'HEAD').stdout.strip()
+        tree = self.git(self.repo, 'rev-parse', 'HEAD^{tree}').stdout.strip()
+        self.git(self.repo, 'switch', '--detach', base)
+        self.release = dict(base=base, candidate=candidate, source=self.parent, version='261229.2',
+                            tree='0' * 40 if wrong_tree else tree)
+        return subprocess.run(['python3', '-I', str(ROOT / 'Scripts/stage_release_inputs.py')],
+                              cwd=self.repo, capture_output=True, text=True,
+                              env=dict(self.env, GITHUB_SHA=base, CANDIDATE_COMMIT=candidate,
+                                       RELEASE_JSON=json.dumps(self.release)))
+
+    def test_signing_tree_uses_trusted_head_and_exact_candidate_inputs(self):
+        staged = self.stage_inputs()
+        self.assertEqual(staged.returncode, 0, staged.stderr)
+        self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD').stdout.strip(), self.release['base'])
+        self.assertEqual(self.git(self.repo, 'write-tree').stdout.strip(), self.release['tree'])
+        self.assertFalse((self.repo / 'Sources/Old.swift').exists())
+        source = self.repo / 'Sources/New.swift'
+        self.assertEqual(source.read_text(), 'new')
+        code = 'print MiniToolsReleaseMetadata.source_commit(root: ARGV[0], candidate_commit: ARGV[1], metadata: ARGV[2])'
+        args = ['ruby', '-r', str(HELPER), '-e', code, str(self.repo),
+                self.release['candidate'], json.dumps(self.release)]
+        result = subprocess.run(args, env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, self.parent)
+        source.write_text('changed after staging')
+        self.assertNotEqual(subprocess.run(args, env=self.env, capture_output=True).returncode, 0)
+
+    def test_build_script_change_never_reaches_signing_workspace(self):
+        staged = self.stage_inputs(lambda root: (root / 'Package.swift').write_text('untrusted'))
+        self.assertIn('Protected build input', staged.stderr)
+        self.assertFalse((self.repo / 'Package.swift').exists())
+        self.assertEqual(self.git(self.repo, 'status', '--porcelain').stdout, '')
+
+    def test_link_with_swift_extension_cannot_be_staged(self):
+        staged = self.stage_inputs(lambda root: (root / 'Sources/Link.swift').symlink_to('../Package.swift'))
+        self.assertIn('Protected build input', staged.stderr)
+        self.assertFalse((self.repo / 'Sources/Link.swift').is_symlink())
+
+    def test_candidate_cannot_change_info_beyond_reserved_version(self):
+        staged = self.stage_inputs(lambda root: (root / 'Support/Info.plist').write_bytes(plistlib.dumps(
+            dict(CFBundleShortVersionString='261229.2.0', CFBundleIdentifier='other'))))
+        self.assertIn('Unexpected candidate application configuration', staged.stderr)
+
+    def test_candidate_tree_mismatch_fails_before_staging(self):
+        staged = self.stage_inputs(wrong_tree=True)
+        self.assertIn('Unexpected checkout or candidate tree', staged.stderr)
+        self.assertEqual(self.git(self.repo, 'status', '--porcelain').stdout, '')
+
+    def test_signing_consumes_precompiled_images_without_invoking_swift(self):
+        scripts = self.repo / 'Scripts'
+        scripts.mkdir()
+        support = self.repo / 'Support'
+        support.mkdir()
+        (support / 'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleShortVersionString='261229.2.0')))
+        for name in ('release_version.py', 'build-release-app.sh'):
+            shutil.copyfile(ROOT / 'Scripts' / name, scripts / name)
+        tools = self.root / 'tools'
+        tools.mkdir()
+        for path, command in [
+            (tools / 'swift', '''test -z "${CODE_SIGN_IDENTITY:-}" || exit 5
+echo "$*" >> swift-calls
+if [[ "$*" == *--show-bin-path ]]; then echo "$PWD/.build/release-arm64/bin"; fi'''),
+            (tools / 'lipo', 'echo arm64'),
+            (tools / 'dsymutil', 'exit 0'),
+            (scripts / 'assemble-app.sh', '''test "$1" = "$PWD/.build/release-arm64/bin/MiniTools"
+test "$MINITOOLS_POWER_HELPER_PATH" = "$PWD/.build/release-arm64/bin/MiniToolsPowerHelper"
+test "$APP_BUILD" = "20261229.2.97"'''),
+        ]:
+            path.write_text('#!/usr/bin/env bash\nset -eu\n' + command + '\n')
+            path.chmod(0o755)
+        env_file = self.root / 'env'
+        env = dict(self.env, GITHUB_RUN_NUMBER='97', GITHUB_ENV=str(env_file),
+                   PATH=str(tools) + os.pathsep + self.env['PATH'])
+        for key in ('MINITOOLS_USE_COMPILED_IMAGES', 'MINITOOLS_COMPILED_BIN_DIR', 'CODE_SIGN_IDENTITY'):
+            env.pop(key, None)
+        args = ['bash', str(scripts / 'build-release-app.sh'), '261229.2']
+        subprocess.run(args + ['--compile-only'], env=env, check=True, capture_output=True)
+        env.update(CODE_SIGN_IDENTITY='fixture', MINITOOLS_USE_COMPILED_IMAGES='1', APP_BUILD='20261229.2.97')
+        self.assertNotEqual(subprocess.run(args, env=env, capture_output=True).returncode, 0)
+        key, value = env_file.read_text().strip().split('=', 1)
+        self.assertEqual(key, 'MINITOOLS_COMPILED_BIN_DIR')
+        env[key] = value
+        subprocess.run(args, env=env, check=True, capture_output=True)
+        self.assertEqual(len((self.repo / 'swift-calls').read_text().splitlines()), 2)
 
     def test_non_exact_candidate_is_rejected(self):
         result = self.metadata(self.repo, 'HEAD')
