@@ -43,7 +43,7 @@ final class WindowAdjustmentTrace {
         let queuedMS = max(0, (ProcessInfo.processInfo.systemUptime - requestedAt) * 1000)
         record = Record(
             schema: 1, id: UUID(), timestamp: Date().addingTimeInterval(-queuedMS / 1000),
-            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
+            version: AppVersion.current ?? "unknown",
             build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",
             command: command, outcome: "started", elapsedMS: 0, events: []
         )

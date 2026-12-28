@@ -49,6 +49,12 @@ class ReleaseGateTests(unittest.TestCase):
             self.assertIn(check, prepare["if"])
         self.assertEqual(prepare["steps"][0]["with"]["repository"], "oh-my-infra/brew-ci")
         self.assertEqual(prepare["steps"][1]["env"]["CANDIDATE_SKIP_PR_CI"], "1")
+        self.assertEqual(prepare["steps"][1]["env"]["VERSION_SCHEME"], "compact")
+        feed = next(step["run"] for step in jobs["package"]["steps"] if "generate_appcast" in step.get("run", ""))
+        self.assertLess(feed.index("generate_appcast"), feed.index("release_version.py feeds"))
+        self.assertIn('for feed in dist/appcast.xml dist/appcast-beta.xml', feed)
+        self.assertIn('sign_update" --ed-key-file - --verify "$feed"', feed)
+        self.assertIn('sign_update" --ed-key-file - --verify "dist/miniTools-$VERSION.zip"', feed)
         for job in ["test", "security", "package", "beta", "promote"]:
             self.assertEqual(jobs[job]["if"], "needs.prepare.outputs.candidate != ''")
         for job in ["test", "security", "package"]:

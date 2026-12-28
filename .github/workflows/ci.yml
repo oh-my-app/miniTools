@@ -106,15 +106,16 @@ jobs:
           bin=$(swift build -c release --triple arm64-apple-macosx26.0 --show-bin-path)
           archive="$RUNNER_TEMP/miniTools.app/Contents"
           mkdir -p dist/probe/symbols "$archive/MacOS"
+          export VERSION
+          VERSION=$(python3 Scripts/release_version.py source)
           cp Support/Info.plist "$archive/"
+          plutil -replace CFBundleVersion -string "20$VERSION.$GITHUB_RUN_NUMBER" "$archive/Info.plist"
           for name in MiniTools MiniToolsPowerHelper; do
             cp "$bin/$name" "$archive/MacOS/"
             dsymutil "$bin/$name" -o "dist/probe/symbols/$name.dSYM"
           done
           ditto -c -k --keepParent "$RUNNER_TEMP/miniTools.app" "$RUNNER_TEMP/unsigned-probe.zip"
-          export VERSION
-          VERSION=$(plutil -extract CFBundleShortVersionString raw Support/Info.plist)
-          python3 Scripts/sentry_symbols.py --archive "$RUNNER_TEMP/unsigned-probe.zip" --symbols dist/probe/symbols
+          python3 -m Scripts.sentry_symbols --archive "$RUNNER_TEMP/unsigned-probe.zip" --symbols dist/probe/symbols
       - name: Retain only sanitized SDK receipts and test symbols
         if: steps.tests.outputs.probe == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

@@ -28,7 +28,7 @@ struct GeneralSettingsView: View {
         Section("版本") {
             LabeledContent(
                 "当前版本",
-                value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知"
+                value: AppVersion.current ?? "未知"
             )
         }
     }

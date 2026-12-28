@@ -83,5 +83,5 @@ if [[ "$SIGN_IDENTITY" != "-" && "$DESIGNATED_REQUIREMENT" == *"designated => cd
 fi
 
 echo "Built $APP_DIR"
-echo "Version $APP_VERSION ($APP_BUILD)"
+echo "Version ${APP_VERSION%.0} ($APP_BUILD)"
 echo "Signed with $SIGN_IDENTITY"

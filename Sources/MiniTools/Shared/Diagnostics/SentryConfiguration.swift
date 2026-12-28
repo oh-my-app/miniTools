@@ -24,7 +24,14 @@ struct MiniToolsSentryConfiguration: Sendable {
     }
 
     static func validRelease(_ value: String) -> Bool {
-        value.wholeMatch(of: /com\.omzcj\.minitools@[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{1,8}(-ci\.[0-9a-f]{12})?/) != nil
+        guard let match = value.wholeMatch(of: /com\.omzcj\.minitools@([0-9.]+)(?:-ci\.[0-9a-f]{12})?/) else {
+            return false
+        }
+        return AppVersion.isCompact(String(match.1))
+    }
+
+    static func validCrashRelease(_ value: String) -> Bool {
+        validRelease(value) || value.wholeMatch(of: /com\.omzcj\.minitools@20[0-9]{2}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]{0,7}/) != nil
     }
 
     static func from(
@@ -34,7 +41,7 @@ struct MiniToolsSentryConfiguration: Sendable {
         let supplied = firstNonEmpty(environment["SENTRY_DSN"])
         let validDSN = supplied.map(Self.validDSN) ?? false
         let name = firstNonEmpty(environment["SENTRY_ENVIRONMENT"]) ?? "production"
-        let version = (info["CFBundleShortVersionString"] as? String) ?? "unknown"
+        let version = (info["CFBundleShortVersionString"] as? String).map(AppVersion.display) ?? "unknown"
         let release = firstNonEmpty(environment["SENTRY_RELEASE"]) ?? "com.omzcj.minitools@\(version)"
         let invalid = (supplied != nil && !validDSN) || !environments.contains(name)
             || !validRelease(release) || (name == "production" && release.contains("-ci."))

@@ -56,6 +56,8 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 
 ## 发行边界
 
+- brew-ci 使用 `VERSION_SCHEME=compact` 按上海日期分配 `yyMMdd.x`，序号跨日递增。用两段版本命名公开制品、标签、应用展示和 Sentry release。Apple 短版本补 `.0`，Sparkle 内部版本为 `20${version}.${GITHUB_RUN_NUMBER}`。更新源调整展示后都要重新签名并验签。不可把源码 plist 用作编号计数器。
+
 - 发行入口、候选身份与失败恢复统一见 [DISTRIBUTION.md](DISTRIBUTION.md)，从准确源码请求Actions独立候选。
 - `release-request.yml` 仅用无权限、无 checkout 的 PR 信号。默认分支 `beta.yml` 从 `workflow_run` 或手动准确 SHA 进入固定版 brew-ci。只对自动生成的候选版本提交启用 `CANDIDATE_SKIP_PR_CI=1`。禁止普通 PR 按分支名跳过检查，候选必须实际运行测试和 CodeQL 并回读准确 SHA 的必需状态。
 - Beta构建与质量检查并行；必需检查通过后自动提升同一ZIP，不等人工批准、不依赖发布代理。

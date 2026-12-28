@@ -19,6 +19,7 @@ for path in Path("Support").glob("*.plist"):
     if any(key.lower().startswith("sentry") for key in info):
         raise SystemExit(f"Sentry runtime configuration must not be present in {path}")
 PY
+    python3 Scripts/release_version.py source
     for script in Scripts/*.sh; do
         bash -n "$script"
     done
@@ -42,7 +43,7 @@ case "${1:-full}" in
         # The full test build also links both executables for unsigned UUID checks.
         args=(-c release --triple arm64-apple-macosx26.0 -Xswiftc -g)
         swift test "${args[@]}"
-        python3 Scripts/sentry_probe.py "${args[@]}"
+        python3 -m Scripts.sentry_probe "${args[@]}"
         ;;
     *) echo "Unknown validation mode" >&2; exit 2 ;;
 esac

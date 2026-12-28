@@ -1,3 +1,4 @@
+import Foundation
 import Sparkle
 
 enum AppUpdateChannel: String, CaseIterable {
@@ -15,12 +16,12 @@ enum AppUpdateChannel: String, CaseIterable {
 }
 
 @MainActor
-final class AppUpdateController: NSObject, SPUUpdaterDelegate {
+final class AppUpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
     private var selectedChannel = AppUpdateChannel.stable
     private lazy var updaterController = SPUStandardUpdaterController(
         startingUpdater: true,
         updaterDelegate: self,
-        userDriverDelegate: nil
+        userDriverDelegate: self
     )
 
     override init() {
@@ -33,7 +34,28 @@ final class AppUpdateController: NSObject, SPUUpdaterDelegate {
         updaterController.checkForUpdates(nil)
     }
 
+    nonisolated func standardUserDriverRequestsVersionDisplayer() -> (any SUVersionDisplay)? {
+        UpdateVersionDisplay()
+    }
+
     func feedURLString(for updater: SPUUpdater) -> String? {
         selectedChannel.feedURL.absoluteString
+    }
+}
+
+final class UpdateVersionDisplay: NSObject, SUVersionDisplay {
+    func formatUpdateVersion(
+        fromUpdate update: SUAppcastItem,
+        andBundleDisplayVersion current: AutoreleasingUnsafeMutablePointer<NSString>,
+        withBundleVersion bundleVersion: String
+    ) -> String {
+        current.pointee = AppVersion.display(current.pointee as String) as NSString
+        return AppVersion.display(update.displayVersionString)
+    }
+
+    func formatBundleDisplayVersion(
+        _ version: String, withBundleVersion bundleVersion: String, matchingUpdate: SUAppcastItem?
+    ) -> String {
+        AppVersion.display(version)
     }
 }

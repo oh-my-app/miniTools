@@ -12,19 +12,18 @@ default_platform(:mac)
 
 def mini_tools_release_context(channel:)
     root = File.expand_path("..", __dir__)
-    app_version = sh(
-      "/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' #{Shellwords.escape(File.join(root, 'Support/Info.plist'))}",
-      log: false
-    ).strip
-    UI.user_error!("Version must use YYYY.MM.DD.N") unless app_version.match?(/^\d{4}\.\d{2}\.\d{2}\.[1-9]\d*$/)
+    app_version = sh("python3 #{Shellwords.escape(File.join(root, 'Scripts/release_version.py'))} source", log: false).strip
+    if ENV.key?("VERSION") && ENV["VERSION"] != app_version
+      UI.user_error!("Candidate version does not match the reserved version")
+    end
 
     tag = case channel
     when :stable
       "v#{app_version}"
     when :beta
-      run_number = ENV.fetch("GITHUB_RUN_NUMBER", "").strip
-      UI.user_error!("GITHUB_RUN_NUMBER is required for beta releases") unless run_number.match?(/^[1-9]\d*$/)
-      "v#{app_version}-beta.#{run_number}"
+      run_id = ENV.fetch("GITHUB_RUN_ID")
+      UI.user_error!("Invalid Beta run ID") unless run_id.match?(/\A[1-9]\d*\z/)
+      "v#{app_version}-beta.#{run_id}"
     else
       UI.user_error!("Unsupported release channel: #{channel}")
     end
@@ -36,8 +35,7 @@ def mini_tools_package(channel:, publish:, validate: true)
     root, version, tag = mini_tools_release_context(channel: channel)
     run_number = ENV.fetch("GITHUB_RUN_NUMBER", "").strip
     UI.user_error!("GITHUB_RUN_NUMBER is required") unless run_number.match?(/^[1-9]\d*$/)
-    version_parts = version.split(".")
-    build_version = "#{version_parts[0, 3].join}.#{version_parts[3]}.#{run_number}"
+    build_version = "20#{version}.#{run_number}"
     escaped_root = Shellwords.escape(root)
     escaped_version = Shellwords.escape(version)
     escaped_build_version = Shellwords.escape(build_version)
@@ -45,7 +43,9 @@ def mini_tools_package(channel:, publish:, validate: true)
     notes_path = File.join(ENV.fetch("RUNNER_TEMP", Dir.tmpdir), "miniTools-#{channel}-release-notes.md")
     notes = if channel == :beta
       candidate_commit = ENV.fetch("CANDIDATE_COMMIT", ENV.fetch("GITHUB_SHA"))
-      source_commit = MiniToolsReleaseMetadata.source_commit(root: root, candidate_commit: candidate_commit)
+      source_commit = MiniToolsReleaseMetadata.source_commit(
+        root: root, candidate_commit: candidate_commit, metadata: ENV["RELEASE_JSON"]
+      )
       "Source commit: #{source_commit}\n" \
         "Candidate commit: #{candidate_commit}\n" \
         "Candidate tag: #{tag}\n\n" \
@@ -98,12 +98,12 @@ def mini_tools_package(channel:, publish:, validate: true)
     end
 
     ENV["VERSION"] = version
-    ENV["APP_VERSION"] = version
+    ENV["APP_VERSION"] = "#{version}.0"
     shared_macos_developer_id(
       app_identifiers: ["com.omzcj.minitools"],
       validation_command: validate ? "cd #{escaped_root} && bash Scripts/ci-check.sh" : "",
       package_command: "cd #{escaped_root} && APP_BUILD=#{escaped_build_version} Scripts/package-release.sh #{escaped_version}",
-      notarize_command: "cd #{escaped_root} && Scripts/notarize-release.sh #{escaped_version}",
+      notarize_command: "cd #{escaped_root} && APP_BUILD=#{escaped_build_version} Scripts/notarize-release.sh #{escaped_version}",
       release_command: release_command,
       publish: publish
     )

@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 3e9b4efed47c39262fd6601a55ef7d222b346ca0
+          ref: 621c6617d61a31229673464de1ca3776e7b1aba9
           path: .release-automation
           persist-credentials: false
       - name: Reserve latest candidate and isolated version PR
@@ -46,6 +46,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PRODUCT: miniTools
+          VERSION_SCHEME: compact
           CANDIDATE_SKIP_PR_CI: '1'
         run: python3 .release-automation/scripts/fast_release.py prepare
 
@@ -150,7 +151,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 3e9b4efed47c39262fd6601a55ef7d222b346ca0
+          ref: 621c6617d61a31229673464de1ca3776e7b1aba9
           path: .release-automation
           persist-credentials: false
       - name: Reject superseded candidates before build or signing
@@ -207,7 +208,7 @@ jobs:
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
-          python3 Scripts/sentry_symbols.py --archive "dist/miniTools-$VERSION.zip" --symbols dist/symbols
+          python3 -m Scripts.sentry_symbols --archive "dist/miniTools-$VERSION.zip" --symbols dist/symbols
       - name: Generate signed Beta and stable update feeds from the same ZIP
         if: steps.existing.outputs.reused != 'true'
         env:
@@ -217,16 +218,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/sparkle"
           gh release download 2.10.0 --repo sparkle-project/Sparkle --pattern Sparkle-2.10.0.tar.xz --dir "$RUNNER_TEMP/sparkle"
           tar -xJf "$RUNNER_TEMP/sparkle/Sparkle-2.10.0.tar.xz" -C "$RUNNER_TEMP/sparkle"
-          beta_tag=$(python3 -c 'import json,os;print(json.loads(os.environ["RELEASE_JSON"])["beta_tag"])')
-          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$RUNNER_TEMP/sparkle/bin/generate_appcast" --ed-key-file - \
+          tools="$RUNNER_TEMP/sparkle/bin"
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tools/generate_appcast" --ed-key-file - \
             --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/" --maximum-versions 1 dist
-          mv dist/appcast.xml "$RUNNER_TEMP/stable-appcast.xml"
-          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$RUNNER_TEMP/sparkle/bin/generate_appcast" --ed-key-file - \
-            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$beta_tag/" --maximum-versions 1 dist
-          mv dist/appcast.xml dist/appcast-beta.xml
-          cp "$RUNNER_TEMP/stable-appcast.xml" dist/appcast.xml
-          grep -q 'sparkle:edSignature=' dist/appcast.xml
-          grep -q 'sparkle:edSignature=' dist/appcast-beta.xml
+          signature=$(python3 Scripts/release_version.py feeds)
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tools/sign_update" --ed-key-file - --verify "dist/miniTools-$VERSION.zip" "$signature"
+          for feed in dist/appcast.xml dist/appcast-beta.xml; do
+            printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tools/sign_update" --ed-key-file - "$feed"
+            printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tools/sign_update" --ed-key-file - --verify "$feed"
+          done
       - name: Remove transient Apple credentials
         if: always()
         run: |
@@ -272,7 +272,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 3e9b4efed47c39262fd6601a55ef7d222b346ca0
+          ref: 621c6617d61a31229673464de1ca3776e7b1aba9
           path: .release-automation
           persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -313,7 +313,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 3e9b4efed47c39262fd6601a55ef7d222b346ca0
+          ref: 621c6617d61a31229673464de1ca3776e7b1aba9
           path: .release-automation
           persist-credentials: false
       - name: Protected merge and same-artifact automatic promotion

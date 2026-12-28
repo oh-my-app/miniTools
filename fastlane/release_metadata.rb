@@ -1,7 +1,8 @@
 require "open3"
+require "json"
 
 module MiniToolsReleaseMetadata
-  def self.source_commit(root:, candidate_commit:)
+  def self.source_commit(root:, candidate_commit:, metadata: nil)
     unless /\A[0-9a-f]{40}\z/.match?(candidate_commit.to_s)
       raise ArgumentError, "Candidate commit must be an exact SHA"
     end
@@ -9,6 +10,15 @@ module MiniToolsReleaseMetadata
     head, status = Open3.capture2e("git", "-C", root, "rev-parse", "HEAD")
     unless status.success? && head.strip == candidate_commit
       raise ArgumentError, "Checkout does not match the candidate commit"
+    end
+
+    # Compact candidates can have a synthetic anchor or merge as their parent.
+    if metadata
+      release = JSON.parse(metadata)
+      unless release.fetch("candidate") == candidate_commit && release.fetch("source").match?(/\A[0-9a-f]{40}\z/)
+        raise ArgumentError, "Release metadata does not match the candidate"
+      end
+      return release.fetch("source")
     end
 
     # A shallow clone contains the raw parent header, even without the parent object.

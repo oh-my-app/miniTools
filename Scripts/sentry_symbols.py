@@ -11,6 +11,8 @@ import tempfile
 import uuid
 import zipfile
 
+from Scripts.release_version import build_version, public_version
+
 NAMES = ("MiniTools", "MiniToolsPowerHelper")
 PROJECT = "assassinor/minitools"
 CLI_VERSION = "4.9.0"
@@ -43,14 +45,15 @@ def verify_images(binaries, symbols):
     return identities
 
 
-def verify_zip(archive, symbols, version):
+def verify_zip(archive, symbols, version, run_number):
     with zipfile.ZipFile(archive) as package, tempfile.TemporaryDirectory() as directory:
         root = "miniTools.app/Contents/"
         entries = package.namelist()
         require(len(entries) == len(set(entries)), "Ambiguous ZIP")
         info = plistlib.loads(package.read(root + "Info.plist"))
         require(info["CFBundleIdentifier"] == "com.omzcj.minitools" and
-                info["CFBundleShortVersionString"] == version, "Unexpected app version")
+                public_version(info["CFBundleShortVersionString"]) == version and
+                info["CFBundleVersion"] == build_version(version, run_number), "Unexpected app version or build")
         require(not any(key.lower().startswith("sentry") for key in info), "Bundled Sentry settings")
         require(not any(".dSYM/" in name for name in entries), "Bundled debug symbols")
         for name in NAMES:
@@ -88,7 +91,7 @@ def main():
     parser.add_argument("--archive", type=Path, required=True)
     args = parser.parse_args()
     token = os.environ.pop("SENTRY_AUTH_TOKEN", None)
-    identities = verify_zip(args.archive, args.symbols, os.environ["VERSION"])
+    identities = verify_zip(args.archive, args.symbols, os.environ["VERSION"], os.environ["GITHUB_RUN_NUMBER"])
     (args.symbols / "debug-ids.json").write_text(json.dumps(identities, sort_keys=True) + "\n")
     upload(args.symbols, identities, token)
 

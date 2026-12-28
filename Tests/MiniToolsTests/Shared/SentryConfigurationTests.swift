@@ -10,7 +10,7 @@ final class SentryConfigurationTests: XCTestCase {
     }
 
     private func configuration(_ injection: [String: String]) -> MiniToolsSentryConfiguration {
-        MiniToolsSentryConfiguration.from(info: ["CFBundleShortVersionString": "2026.12.20.2"],
+        MiniToolsSentryConfiguration.from(info: ["CFBundleShortVersionString": "261229.1.0"],
                                          environment: injection)
     }
 
@@ -18,7 +18,7 @@ final class SentryConfigurationTests: XCTestCase {
         let configuration = MiniToolsSentryConfiguration.from(
             info: [
                 "CFBundleIdentifier": "com.omzcj.minitools",
-                "CFBundleShortVersionString": "2026.11.24.3",
+                "CFBundleShortVersionString": "261229.1.0",
                 "SentryDSN": "ignored-plist-value",
                 "SentryEnvironment": "ignored-plist-environment"
             ],
@@ -27,7 +27,7 @@ final class SentryConfigurationTests: XCTestCase {
 
         XCTAssertNil(configuration.dsn)
         XCTAssertEqual(configuration.environment, "production")
-        XCTAssertEqual(configuration.release, "com.omzcj.minitools@2026.11.24.3")
+        XCTAssertEqual(configuration.release, "com.omzcj.minitools@261229.1")
         XCTAssertEqual(configuration.sampleRate, 1.0)
         XCTAssertEqual(configuration.tracesSampleRate, 0.05)
     }
@@ -37,27 +37,27 @@ final class SentryConfigurationTests: XCTestCase {
         let configuration = MiniToolsSentryConfiguration.from(
             info: [
                 "CFBundleIdentifier": "com.omzcj.minitools",
-                "CFBundleShortVersionString": "2026.11.24.3",
+                "CFBundleShortVersionString": "261229.1.0",
                 "SentryDSN": "ignored-plist-value",
                 "SentryEnvironment": "ignored-plist-environment"
             ],
             environment: [
                 "SENTRY_DSN": input,
                 "SENTRY_ENVIRONMENT": "staging",
-                "SENTRY_RELEASE": "com.omzcj.minitools@2026.12.20.2-ci.abcdef012345"
+                "SENTRY_RELEASE": "com.omzcj.minitools@261229.1-ci.abcdef012345"
             ]
         )
 
         XCTAssertTrue(configuration.dsn == input)
         XCTAssertEqual(configuration.environment, "staging")
-        XCTAssertEqual(configuration.release, "com.omzcj.minitools@2026.12.20.2-ci.abcdef012345")
+        XCTAssertEqual(configuration.release, "com.omzcj.minitools@261229.1-ci.abcdef012345")
     }
 
     func testWhitespaceOnlyInjectionIsDisabled() {
         let configuration = MiniToolsSentryConfiguration.from(
             info: [
                 "CFBundleIdentifier": "com.omzcj.minitools",
-                "CFBundleShortVersionString": "2026.11.24.3"
+                "CFBundleShortVersionString": "261229.1.0"
             ],
             environment: [
                 "SENTRY_DSN": " \n\t ",
@@ -75,9 +75,18 @@ final class SentryConfigurationTests: XCTestCase {
             ["SENTRY_DSN": fakeInput + "?data=private"],
             ["SENTRY_DSN": fakeInput, "SENTRY_ENVIRONMENT": "/Users/example"],
             ["SENTRY_DSN": fakeInput, "SENTRY_RELEASE": "private input"],
-            ["SENTRY_DSN": fakeInput, "SENTRY_RELEASE": "com.omzcj.minitools@2026.12.20.2-ci.abcdef012345"]
+            ["SENTRY_DSN": fakeInput, "SENTRY_RELEASE": "com.omzcj.minitools@261229.1-ci.abcdef012345"]
         ] {
             XCTAssertNil(configuration(injection).makeOptions())
+        }
+    }
+
+    func testCompactReleaseRejectsAppleSuffixInvalidDatesAndLegacyOverrides() {
+        let config = configuration(["SENTRY_DSN": fakeInput])
+        XCTAssertEqual(config.makeOptions()?.releaseName, "com.omzcj.minitools@261229.1")
+        for invalid in ["261229.1.0", "260229.1", "261229.0", "261229.01", "2026.12.28.2"] {
+            let result = configuration(["SENTRY_DSN": fakeInput, "SENTRY_RELEASE": "com.omzcj.minitools@\(invalid)"])
+            XCTAssertNil(result.makeOptions())
         }
     }
 

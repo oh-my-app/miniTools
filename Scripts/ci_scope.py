@@ -13,6 +13,7 @@ PORTABLE = {
 }
 PROBE = {
     "Package.swift", "Package.resolved", "Scripts/ci-check.sh", ".github/workflows/ci.yml",
+    "Scripts/release_version.py", "Sources/MiniTools/Shared/AppVersion.swift",
     "Sources/MiniTools/App/AppDelegate.swift", "Sources/MiniTools/Shared/Settings/MonitoringSettingsSection.swift",
     "Tests/MiniToolsTests/Shared/DeviceMonitoringFileTests.swift",
     "Tests/MiniToolsTests/Shared/SentryConfigurationTests.swift",
