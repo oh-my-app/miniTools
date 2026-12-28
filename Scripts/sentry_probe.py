@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import plistlib
 import subprocess
+import sys
 import tempfile
 from threading import Thread
 
@@ -77,7 +78,7 @@ def main():
         Thread(target=server.serve_forever, daemon=True).start()
         env = dict(os.environ, MINITOOLS_PROBE_CACHE=cache, MINITOOLS_PROBE_RELEASE=release,
                    MINITOOLS_PROBE_PORT=str(server.server_port))
-        subprocess.run(["swift", "test", "--skip-build", "--filter", "SentryConfigurationTests.testSDKProbe"],
+        subprocess.run(["swift", "test", *sys.argv[1:], "--skip-build", "--filter", "SentryConfigurationTests.testSDKProbe"],
                        env=env, check=True, timeout=90)
         server.shutdown()
         result = receipt(server.items, release)

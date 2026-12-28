@@ -14,10 +14,37 @@ permissions:
   contents: read
 
 concurrency:
-  group: codeql-${{ github.workflow }}-${{ github.ref }}
+  # A documentation-only push must not cancel an earlier Swift scan.
+  group: codeql-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Validate workflow and select Swift analysis
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      security-events: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check diff, scripts, plists and release regressions
+        run: bash Scripts/ci-check.sh portable
+      - name: Verify Swift inputs and recent mainline evidence
+        id: plan
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.event_name == 'schedule' && github.token || '' }}
+        run: python3 -I Scripts/ci_scope.py
+
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
@@ -48,8 +75,15 @@ jobs:
 
   analyze-swift:
     name: Analyze (swift)
-    # Trace the clean SwiftPM test build instead of allocating a second mainline Mac.
-    if: github.event_name != 'pull_request'
+    needs: scope
+    concurrency:
+      group: swift-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' &&
+      (needs.scope.result != 'success' ||
+       !((github.event_name == 'push' && needs.scope.outputs.mode == 'portable') ||
+         (github.event_name == 'schedule' && needs.scope.outputs.mode == 'reuse')))
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
@@ -63,6 +97,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Report the toolchain and validate native property lists before tracing
+        id: platform
+        run: bash Scripts/ci-check.sh platform
+
       - name: Initialize CodeQL
         id: codeql
         uses: github/codeql-action/init@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4
@@ -71,8 +109,8 @@ jobs:
           build-mode: manual
 
       - name: Build and test under Swift CodeQL
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        run: bash Scripts/ci-check.sh
+        if: ${{ !cancelled() && steps.platform.outcome == 'success' }}
+        run: swift test
 
       - name: Perform CodeQL analysis
         if: ${{ !cancelled() && steps.codeql.outcome == 'success' }}

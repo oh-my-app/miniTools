@@ -1,22 +1,48 @@
 #!/usr/bin/env bash
-# Shared macOS Actions validation for source PRs and immutable release candidates.
+# With no arguments, validate the complete checkout (including release candidates).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-swift --version
-xcodebuild -version
-git diff --check
-plutil -lint Support/Info.plist
-for key in SentryDSN SentryEnvironment; do
-    if /usr/libexec/PlistBuddy -c "Print :$key" Support/Info.plist >/dev/null 2>&1; then
-        echo "Sentry runtime configuration must not be present in Info.plist: $key" >&2
-        exit 1
+portable_checks() {
+    git diff --check
+    if git rev-parse --verify --quiet 'HEAD^' >/dev/null; then
+        git diff --check HEAD^ HEAD
     fi
-done
-for script in Scripts/*.sh; do
-    bash -n "$script"
-done
-python3 -m unittest discover -s Tests/ReleaseWorkflow
-swift test
+    python3 - <<'PY'
+from pathlib import Path
+import plistlib
+
+for path in Path("Support").glob("*.plist"):
+    info = plistlib.loads(path.read_bytes())
+    if any(key.lower().startswith("sentry") for key in info):
+        raise SystemExit(f"Sentry runtime configuration must not be present in {path}")
+PY
+    for script in Scripts/*.sh; do
+        bash -n "$script"
+    done
+    for script in Gemfile fastlane/{Fastfile,Appfile,Matchfile} fastlane/*.rb; do
+        ruby -c "$script"
+    done
+    python3 -m unittest discover -s Tests/ReleaseWorkflow
+}
+
+platform_checks() {
+    swift --version
+    xcodebuild -version
+    plutil -lint Support/*.plist
+}
+
+case "${1:-full}" in
+    portable) portable_checks ;;
+    platform) platform_checks ;;
+    full) portable_checks; platform_checks; swift test ;;
+    probe)
+        # The full test build also links both executables for unsigned UUID checks.
+        args=(-c release --triple arm64-apple-macosx26.0 -Xswiftc -g)
+        swift test "${args[@]}"
+        python3 Scripts/sentry_probe.py "${args[@]}"
+        ;;
+    *) echo "Unknown validation mode" >&2; exit 2 ;;
+esac

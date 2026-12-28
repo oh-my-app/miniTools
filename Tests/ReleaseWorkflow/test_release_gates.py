@@ -59,22 +59,55 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(scan["ref"], "refs/heads/release/auto-${{ github.run_id }}")
         self.assertEqual(jobs["promote"]["needs"], ["prepare", "test", "security", "beta"])
 
-    def test_pr_has_full_checks_and_mainline_build_is_shared_with_swift_analysis(self):
+    def test_required_pr_check_defaults_to_macos_and_uses_the_base_policy(self):
         ci, codeql = workflow("ci"), workflow("codeql")
-        self.assertIn("pull_request", ci["on"])
+        self.assertIsNone(ci["on"]["pull_request"])
         self.assertIn("pull_request", codeql["on"])
         self.assertNotIn("push", ci["on"])
-        self.assertIn("master", codeql["on"]["push"]["branches"])
+        self.assertEqual(ci["permissions"], {"contents": "read"})
+        select = ci["jobs"]["scope"]
+        self.assertEqual(select["runs-on"], "ubuntu-latest")
+        self.assertFalse(select["steps"][0]["with"]["persist-credentials"])
+        policy = select["steps"][1]["run"]
+        self.assertIn('git show "$BASE_SHA:Scripts/ci_scope.py"', policy)
+        self.assertIn('python3 -I "$RUNNER_TEMP/policy.py"', policy)
+        self.assertEqual(select["steps"][-1]["run"], "bash Scripts/ci-check.sh portable")
         pr = ci["jobs"]["test"]
         self.assertEqual(pr["name"], "Build and test")
-        self.assertNotIn("if", pr)
+        self.assertEqual(pr["if"], "${{ !cancelled() }}")
+        self.assertEqual(pr["needs"], "scope")
+        self.assertEqual(pr["runs-on"], "${{ needs.scope.result == 'success' && "
+                         "needs.scope.outputs.mode == 'portable' && 'ubuntu-latest' || 'macos-26' }}")
+        self.assertIn("bash Scripts/ci-check.sh portable", pr["steps"][1]["run"])
+        probe = pr["steps"][2]["run"]
+        self.assertEqual([s for s in probe.splitlines() if "swift build" in s],
+                         [s for s in probe.splitlines() if "--show-bin-path" in s])
+        self.assertIn("MiniTools MiniToolsPowerHelper", probe)
+
+    def test_mainline_keeps_one_clean_traced_test_build_and_candidates_always_test(self):
+        codeql = workflow("codeql")
+        self.assertIn("master", codeql["on"]["push"]["branches"])
+        self.assertIn("workflow_dispatch", codeql["on"])
+        self.assertIn("schedule", codeql["on"])
         self.assertNotIn("if", codeql["jobs"]["analyze"])
+        scope = codeql["jobs"]["scope"]
+        self.assertEqual(scope["runs-on"], "ubuntu-latest")
+        self.assertEqual(scope["if"], "github.event_name != 'pull_request'")
+        self.assertTrue(all(value == "read" for value in scope["permissions"].values()))
+        self.assertIn("bash Scripts/ci-check.sh portable", scope["steps"][1]["run"])
+        self.assertEqual(scope["steps"][-1]["if"], "github.event_name != 'workflow_dispatch'")
         swift = codeql["jobs"]["analyze-swift"]
-        self.assertEqual(swift["if"], "github.event_name != 'pull_request'")
-        self.assertEqual(swift["steps"][1]["with"]["build-mode"], "manual")
-        for job in [pr, swift, workflow("beta")["jobs"]["test"]]:
-            self.assertEqual(job["runs-on"], "macos-26")
-            self.assertEqual(sum("bash Scripts/ci-check.sh" in step.get("run", "") for step in job["steps"]), 1)
+        for check in ["github.event_name != 'pull_request'", "needs.scope.result != 'success'",
+                      "github.event_name == 'push' && needs.scope.outputs.mode == 'portable'",
+                      "github.event_name == 'schedule' && needs.scope.outputs.mode == 'reuse'"]:
+            self.assertIn(check, swift["if"])
+        self.assertEqual(swift["runs-on"], "macos-26")
+        self.assertEqual(swift["steps"][2]["with"]["build-mode"], "manual")
+        self.assertEqual(swift["steps"][3]["run"], "swift test")
+        self.assertEqual(swift["steps"][4]["with"]["category"], "/language:swift")
+        candidate = workflow("beta")["jobs"]["test"]
+        self.assertEqual(candidate["runs-on"], "macos-26")
+        self.assertEqual(candidate["steps"][1]["run"].splitlines()[-1], "bash Scripts/ci-check.sh")
 
     def test_status_requires_exact_pr_checkout_result_and_receipt(self):
         report = workflow("beta")["jobs"]["test"]["steps"][-1]["run"]

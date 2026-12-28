@@ -57,7 +57,8 @@ CI 不注入运行时 DSN，app、Info.plist 和 PowerHelper 不含凭据。默�
 `status=device_disabled`。`unsafe_file`、`malformed_file` 或 `disable_failed` 需要检查本地配置。
 这些记录只反映主程序生命周期。另在 Sentry 核对目标版本的会话，不要用日志代替接收证据。
 
-1. 涉及诊断实现的源码 PR 在原有 macos-26 job 的完整测试后运行 `Scripts/sentry_probe.py`。
+1. 涉及诊断实现和 SwiftPM 依赖的源码 PR 在 `macos-26` 上运行一次 arm64 Release 配置的 `swift test`。
+   `Scripts/sentry_probe.py` 使用相同参数和 `--skip-build`，测试归档复用这一构建的主程序和 helper。
    真实 Cocoa SDK 仅向本机回环地址发送合成数据。保留一天的 `sdk-probe-<源码 SHA>` 包含
    脱敏收据及未签名测试构建的两个 dSYM。真实 smoke 仅转发核验过的 staging 合成数据，
    复核 `sentry_test=true`、CI 版本、Issue、会话与计时。测试符号与正式符号分开核验。
@@ -138,10 +139,21 @@ Swift 常规 CI 保留单元测试所需编译；发行配置的 arm64 构建由
 
 ## 验证职责（2026-11-07）
 
-常规开发与发行不再要求本地 `swift test`、构建或 macOS 平台校验。源码 PR CI、主线 Swift CodeQL 和准确发行候选
-均在 GitHub Actions macOS runner 调用 `Scripts/ci-check.sh`，统一运行 Swift 单元测试、发行
-回归测试、Info.plist 和 Shell 校验；测试失败保持候选证据并修复，不取消质量或分支保护门禁。
-主线推送只在 `codeql.yml` 的 Swift 作业中构建一次。先初始化手动提取，复用全量测试的干净编译，再分析。定时和手动 CodeQL 使用相同入口。普通 PR 保留独立 CI 以及 Actions、Ruby 扫描。
+普通 PR 始终保留 `Build and test`。Linux 读取 `master` 基线的 `Scripts/ci_scope.py`，
+校验 GitHub 合并提交的两个父 SHA。用 NUL 分隔的完整 Git 差异检查增删和改名两侧。
+仅白名单内的文档、Gemfile、Dependabot 配置、只读发行信号或发行回归测试可仅在 Linux 完成。
+其他改动仍在 `macos-26` 运行 Swift 测试。基线策略或差异不可用时，回退完整 Mac 检查和诊断探测。
+PR 与主线的便携检查运行 `bash Scripts/ci-check.sh portable`，包括差异、plist、Shell、Ruby 和发行回归。
+发行候选继续无参数执行该脚本，独立验证准确候选 SHA。测试失败保留证据并修复。
+
+主线仅在推送前的 SHA 是当前首个父提交、且全部变更可在 Linux 检查时省去 Swift 作业。
+其他主线构建先在 Mac 报告工具链并校验 plist，再用 CodeQL 提取一次完整的 `swift test`。
+定时任务只复核最近一次同仓 `master` 推送的 `codeql.yml`，要求发起不超过 12 小时、
+同一轮 Mac 作业和关键步骤成功、全套测试通过、Swift 覆盖文件数与 Git 树相符，并有对应
+SHA 和分析时段的有效 Swift 扫描记录。定时提交须为同一 SHA，或其唯一直接子提交且只有
+`Support/Info.plist` 的 `CFBundleShortVersionString` 按发行格式变化。其余情况或 API 不可用
+都重新扫描。跳过的检查不会延长窗口，手动 CodeQL 强制全量，Actions 和 Ruby 扫描始终保留。
+
 源码 PR 合入后可使用受信任 `master` workflow 按合入后的准确 branch head SHA 派发发行，
 以实际 Actions run、候选身份和最终制品校验验证流程。签名、公证、架构、Gatekeeper 与更新
 签名检查继续由发行 Actions 执行。本机仅审阅源码、检查 diff、发起和查询 Actions，不安装或启动应用。
