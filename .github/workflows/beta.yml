@@ -6,9 +6,9 @@ on:
         description: Exact source SHA at a repository branch head
         required: true
         type: string
-  workflow_run:
-    workflows: [Release request]
-    types: [completed]
+  pull_request_target:
+    branches: [master]
+    types: [labeled]
 permissions:
   contents: read
 jobs:
@@ -17,12 +17,12 @@ jobs:
       github.repository == 'oh-my-brew/miniTools' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'pull_request' &&
-        github.event.workflow_run.path == '.github/workflows/release-request.yml' &&
-        github.event.workflow_run.run_attempt == 1 &&
-        github.event.workflow_run.head_repository.full_name == github.repository &&
-        !startsWith(github.event.workflow_run.head_branch, 'release/auto-')))
+       (github.event_name == 'pull_request_target' &&
+        github.event.action == 'labeled' && github.event.label.name == 'release' &&
+        github.event.pull_request.base.ref == github.event.repository.default_branch &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        !github.event.pull_request.draft &&
+        !startsWith(github.event.pull_request.head.ref, 'release/auto-')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 621c6617d61a31229673464de1ca3776e7b1aba9
+          ref: aebdec7270d8741d111fd34b64d2926e15b95e1c
           path: .release-automation
           persist-credentials: false
       - name: Reserve latest candidate and isolated version PR
@@ -47,6 +47,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRODUCT: miniTools
           VERSION_SCHEME: compact
+          PROTECTED_RELEASE_REQUEST: '1'
           CANDIDATE_SKIP_PR_CI: '1'
         run: python3 .release-automation/scripts/fast_release.py prepare
 
@@ -58,33 +59,46 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      pull-requests: read
-      statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ needs.prepare.outputs.candidate }}
           persist-credentials: false
       - name: Candidate tests in parallel with packaging
-        id: tests
         env:
           CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+          EXPECTED_TREE: ${{ fromJSON(needs.prepare.outputs.metadata).tree }}
         run: |
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
           bash Scripts/ci-check.sh
+
+  report:
+    needs: [prepare, test]
+    if: >-
+      !cancelled() && needs.prepare.outputs.candidate != '' &&
+      (needs.test.result == 'success' || needs.test.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
       - name: Report exact candidate result for branch protection
-        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE: ${{ needs.prepare.outputs.candidate }}
           RELEASE_JSON: ${{ needs.prepare.outputs.metadata }}
-          OUTCOME: ${{ steps.tests.outcome }}
+          OUTCOME: ${{ needs.test.result }}
         run: |
           set -euo pipefail
-          pr=$(jq -er '.pr' <<<"$RELEASE_JSON")
-          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)" = "$CANDIDATE"
+          pr=$(jq -er --arg sha "$CANDIDATE" --arg run "$GITHUB_RUN_ID" \
+            'select(.candidate == $sha and (.run_id|tostring) == $run) | .pr | numbers' <<<"$RELEASE_JSON")
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" |
+            jq -e --arg sha "$CANDIDATE" --arg repo "$GITHUB_REPOSITORY" --arg run "$GITHUB_RUN_ID" \
+              '.state == "open" and .draft == false and .base.ref == "master" and
+               .head.repo.full_name == $repo and .head.ref == ("release/auto-" + $run) and .head.sha == $sha' >/dev/null
           state=failure
-          if [[ "$OUTCOME" == success && "$(git rev-parse HEAD)" == "$CANDIDATE" ]]; then state=success; fi
+          if [[ "$OUTCOME" == success ]]; then state=success; fi
           target="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           status_id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE" \
             -f "state=$state" -f "context=Build and test" \
@@ -137,29 +151,38 @@ jobs:
     if: needs.prepare.outputs.candidate != ''
     runs-on: macos-26
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      artifact: ${{ steps.archive.outputs.artifact-id }}
     env:
-      GH_TOKEN: ${{ github.token }}
       RELEASE_JSON: ${{ needs.prepare.outputs.metadata }}
       VERSION: ${{ needs.prepare.outputs.version }}
       CANDIDATE_COMMIT: ${{ needs.prepare.outputs.candidate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ needs.prepare.outputs.candidate }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 621c6617d61a31229673464de1ca3776e7b1aba9
+          ref: aebdec7270d8741d111fd34b64d2926e15b95e1c
           path: .release-automation
           persist-credentials: false
       - name: Reject superseded candidates before build or signing
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse HEAD)" = "$CANDIDATE_COMMIT"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 .release-automation/scripts/fast_release.py check
+          python3 -I Scripts/stage_release_inputs.py
       - name: Reuse immutable Beta after a retry
         id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag=$(python3 -c 'import json,os;print(json.loads(os.environ["RELEASE_JSON"])["beta_tag"])')
@@ -168,38 +191,39 @@ jobs:
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir dist
             echo "reused=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Cache Swift dependencies and compatible build outputs
-        if: steps.existing.outputs.reused != 'true'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: .build
-          key: release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ needs.prepare.outputs.candidate }}
-          restore-keys: |
-            release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved', 'Package.swift') }}-
       - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b
         if: steps.existing.outputs.reused != 'true'
         with:
           ruby-version: '3.3'
-          bundler-cache: true
+      - name: Install locked dependencies and compile before loading signing credentials
+        if: steps.existing.outputs.reused != 'true'
+        env:
+          BUNDLE_FROZEN: 'true'
+        run: |
+          bundle install
+          bash Scripts/build-release-app.sh "$VERSION" --compile-only
       - name: Configure readonly Match access
         if: steps.existing.outputs.reused != 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           MATCH_KEY: ${{ secrets.APPLE_MATCH_GIT_PRIVATE_KEY }}
         run: |
           set -euo pipefail
+          python3 .release-automation/scripts/fast_release.py check
           install -m 700 -d "$RUNNER_TEMP/apple-ci-ssh"
           printf '%s\n' "$MATCH_KEY" > "$RUNNER_TEMP/apple-ci-ssh/apple-signing"
           chmod 600 "$RUNNER_TEMP/apple-ci-ssh/apple-signing"
           ssh-keyscan -t ed25519 github.com > "$RUNNER_TEMP/apple-ci-ssh/known_hosts"
           echo "MATCH_GIT_PRIVATE_KEY=$RUNNER_TEMP/apple-ci-ssh/apple-signing" >> "$GITHUB_ENV"
           echo "GIT_SSH_COMMAND=ssh -i $RUNNER_TEMP/apple-ci-ssh/apple-signing -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/apple-ci-ssh/known_hosts" >> "$GITHUB_ENV"
-      - name: Build, sign and notarize immediately; quality tests are separate
+      - name: Sign and notarize the compiled images without running them
         if: steps.existing.outputs.reused != 'true'
         env:
           APPLE_ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
           APPLE_ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
           APPLE_ASC_PRIVATE_KEY_BASE64: ${{ secrets.APPLE_ASC_PRIVATE_KEY_BASE64 }}
           MATCH_PASSWORD: ${{ secrets.APPLE_MATCH_PASSWORD }}
+          MINITOOLS_USE_COMPILED_IMAGES: '1'
           APPLE_CI_PUBLISH: 'false'
           FASTLANE_SKIP_UPDATE_CHECK: '1'
         run: bundle exec fastlane fast_beta
@@ -212,6 +236,7 @@ jobs:
       - name: Generate signed Beta and stable update feeds from the same ZIP
         if: steps.existing.outputs.reused != 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           set -euo pipefail
@@ -237,8 +262,9 @@ jobs:
         if: steps.existing.outputs.reused != 'true'
         run: python3 .release-automation/scripts/fast_release.py manifest
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        id: archive
         with:
-          name: candidate-${{ github.run_id }}
+          name: candidate-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: 7
           path: |
             dist/*.tar.gz
@@ -272,12 +298,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 621c6617d61a31229673464de1ca3776e7b1aba9
+          ref: aebdec7270d8741d111fd34b64d2926e15b95e1c
           path: .release-automation
           persist-credentials: false
+      - name: Require the signing job's immutable artifact ID
+        env:
+          ARTIFACT_ID: ${{ needs.package.outputs.artifact }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          name: candidate-${{ github.run_id }}
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
           path: dist
       - name: Publish installable Beta without waiting for quality jobs
         run: python3 .release-automation/scripts/fast_release.py beta
@@ -290,7 +321,7 @@ jobs:
         run: python3 .release-automation/scripts/sentry_release.py staging
 
   promote:
-    needs: [prepare, test, security, beta]
+    needs: [prepare, test, report, security, beta]
     if: needs.prepare.outputs.candidate != ''
     runs-on: ubuntu-latest
     permissions:
@@ -304,16 +335,10 @@ jobs:
       RELEASE_JSON: ${{ needs.prepare.outputs.metadata }}
       RELEASE_DIRECTORY: promoted
     steps:
-      - name: Check out trusted default branch and pinned signing identity
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: master
-          fetch-depth: 0
-          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 621c6617d61a31229673464de1ca3776e7b1aba9
+          ref: aebdec7270d8741d111fd34b64d2926e15b95e1c
           path: .release-automation
           persist-credentials: false
       - name: Protected merge and same-artifact automatic promotion
