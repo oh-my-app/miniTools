@@ -70,7 +70,7 @@ final class AppController: NSObject {
                 self?.commandDispatcher.perform(command)
             }
         )
-        shortcutCoordinator.onStateChanged = { [weak self] in
+        shortcutCoordinator.shortcuts.onStateChanged = { [weak self] in
             self?.updateStatusMenu()
         }
         closedLidRunningController.onStateChanged = { [weak self] in

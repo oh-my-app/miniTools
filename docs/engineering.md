@@ -177,6 +177,8 @@
 以下类型是跨界面的事实来源，修改时不要在其他位置复制常量：
 
 - `AppSettings`：UserDefaults 设置、默认值和旧版本迁移。
+- `SettingsView` 负责导航。功能页订阅各自控制器，历史和统计的清除确认分开管理。录制行统一使用 `ShortcutSettingsRow`。
+- `ShortcutRegistry` 在主线程按目标管理 Carbon 注册、配置、冲突和长按。以实际注册结果驱动 Caps 路由和菜单，剪贴板键不接受 Caps 前缀。批量恢复只释放有变化的窗口键，整组成功才持久化，冲突时尝试恢复之前的注册。Carbon 注册代次、映射监听代次分别使过期回调失效。Caps 和物理长按按来源配对，停止或重配时取消受影响的动作。
 - `AppCommand`：快捷键与鼠标绑定可调用的统一动作模型。
 - `WindowControlCatalog` / `ComposedWindowControlCatalog`：共享跨屏及尺寸与位置的动作描述、顺序和默认快捷键。
 - `TextActionCatalog` / `ImageActionCatalog`：编码与转换动作目录。
