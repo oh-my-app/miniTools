@@ -12,12 +12,21 @@ final class DeviceMonitoringFileTests: XCTestCase {
     }
 
     private func fixture() throws -> (support: URL, file: URL, device: DeviceMonitoringFile) {
-        let support = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        // Foundation can shorten /private/var back to the /var symlink, which the reader must reject.
+        let physical = try XCTUnwrap(realpath(files.temporaryDirectory.path, nil))
+        defer { free(physical) }
+        let support = URL(fileURLWithPath: String(cString: physical), isDirectory: true)
+            .appendingPathComponent(UUID().uuidString)
         let folder = support.appendingPathComponent("com.omzcj.minitools/Monitoring")
         try files.createDirectory(at: folder, withIntermediateDirectories: true,
                                   attributes: [.posixPermissions: 0o700])
         addTeardownBlock { try FileManager.default.removeItem(at: support) }
-        return (support, folder.appendingPathComponent("sentry.conf"), DeviceMonitoringFile(support: support))
+        let device = DeviceMonitoringFile(support: support)
+        guard case .missing = device.load() else {
+            XCTFail("The temporary directory must be accessible without following links")
+            throw CocoaError(.fileReadNoPermission)
+        }
+        return (support, folder.appendingPathComponent("sentry.conf"), device)
     }
 
     private func provision(_ text: String, at url: URL) throws {
@@ -149,6 +158,20 @@ final class DeviceMonitoringFileTests: XCTestCase {
         try files.moveItem(at: folder, to: moved)
         try files.createSymbolicLink(at: folder, withDestinationURL: moved)
         assertRejected()
+    }
+
+    func testExtendedACLRejectsOtherwisePrivateFile() throws {
+        let (_, file, device) = try fixture()
+        try provision("SENTRY_DSN=\(input)", at: file)
+        guard case .configured = device.load() else { return XCTFail("Private file rejected") }
+        let chmod = Process()
+        chmod.executableURL = URL(fileURLWithPath: "/bin/chmod")
+        chmod.arguments = ["+a", "everyone allow read", file.path]
+        try chmod.run()
+        chmod.waitUntilExit()
+        XCTAssertEqual(chmod.terminationStatus, 0)
+        guard case .unsafe = device.load() else { return XCTFail("Extended ACL accepted") }
+        XCTAssertFalse(device.disable())
     }
 
     @MainActor
