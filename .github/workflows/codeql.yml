@@ -14,37 +14,10 @@ permissions:
   contents: read
 
 concurrency:
-  # A documentation-only push must not cancel an earlier Swift scan.
-  group: codeql-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: codeql-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  scope:
-    name: Validate workflow and select Swift analysis
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-      security-events: read
-    outputs:
-      mode: ${{ steps.plan.outputs.mode }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - name: Check diff, scripts, plists and release regressions
-        run: bash Scripts/ci-check.sh portable
-      - name: Verify Swift inputs and recent mainline evidence
-        id: plan
-        if: github.event_name != 'workflow_dispatch'
-        env:
-          BASE_SHA: ${{ github.event.before }}
-          GH_TOKEN: ${{ github.event_name == 'schedule' && github.token || '' }}
-        run: python3 -I Scripts/ci_scope.py
-
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
@@ -75,15 +48,7 @@ jobs:
 
   analyze-swift:
     name: Analyze (swift)
-    needs: scope
-    concurrency:
-      group: swift-${{ github.event_name }}-${{ github.ref }}
-      cancel-in-progress: true
-    if: >-
-      !cancelled() && github.event_name != 'pull_request' &&
-      (needs.scope.result != 'success' ||
-       !((github.event_name == 'push' && needs.scope.outputs.mode == 'portable') ||
-         (github.event_name == 'schedule' && needs.scope.outputs.mode == 'reuse')))
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 60
     permissions:

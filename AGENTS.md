@@ -46,7 +46,7 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 
 - `.github/workflows/ci.yml` 保留每个 PR 的 `Build and test`。用基线策略核对合并提交双亲和完整差异，只有 `Scripts/ci_scope.py` 明列的可移植改动允许仅跑 Linux。策略缺失或证据不足时回退 macOS，不能根据 PR 名称、标签、分支或上传的制品跳过检查。
 - `Scripts/ci-check.sh portable` 在 Linux 做 diff、plist、脚本和发行回归。`platform` 做原生工具链和 plist 检查。普通源码运行 `swift test`，诊断和依赖改动用 `probe` 一次 arm64 Release 测试构建完成全套测试、SDK 回环和两份测试符号校验。测试产物不得用于签名发行。
-- `codeql.yml` 保留主线单次干净编译、测试与 Swift 提取。周扫只接受 12 小时内同仓 master 推送的完整成功证据，输入必须相同或直接后继仅更新展示版本。手动 CodeQL 始终全量。复用条件见 `DISTRIBUTION.md`。
+- `ci.yml` 的主线推送仅复用可证实同树、同仓、同基线的成功 PR macOS 测试。策略变更、检查步骤不全或证据缺失须实际测试。`codeql.yml` 日常保留 Linux Actions/Ruby，Swift CodeQL 只在每周和手动执行，每次完整扫描。
 - `.github/workflows/beta.yml` 在准确候选 SHA 上无参数运行 `Scripts/ci-check.sh`，独立执行完整测试，与签名打包并行。测试或安全检查失败不得提升正式版。
 - UI、快捷键、AX、鼠标监听变更需补充可隔离单元测试；测试不得启动应用、操作真实剪贴板、Safari、系统设置或发送真实输入。窗口调整通过内存矩形和伪读写验证，不安装第三方应用、不增加 GUI 自动化、CI job 或矩阵；真实流畅度与到位情况由用户体验反馈。
 - 本地仅做源码审阅、Git 状态和 `git diff --check` 等无需 macOS 的轻量检查；提交不以本地 Swift 测试为前置条件。交付须记录实际源码/候选 SHA、Actions run 和结果，不能用其他提交的成功结果代替。

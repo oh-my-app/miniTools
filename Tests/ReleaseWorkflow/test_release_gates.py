@@ -63,7 +63,7 @@ class ReleaseGateTests(unittest.TestCase):
         ci, codeql = workflow("ci"), workflow("codeql")
         self.assertIsNone(ci["on"]["pull_request"])
         self.assertIn("pull_request", codeql["on"])
-        self.assertNotIn("push", ci["on"])
+        self.assertEqual(ci["on"]["push"]["branches"], ["master"])
         self.assertEqual(ci["permissions"], {"contents": "read"})
         select = ci["jobs"]["scope"]
         self.assertEqual(select["runs-on"], "ubuntu-latest")
@@ -76,31 +76,28 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(pr["name"], "Build and test")
         self.assertEqual(pr["if"], "${{ !cancelled() }}")
         self.assertEqual(pr["needs"], "scope")
-        self.assertEqual(pr["runs-on"], "${{ needs.scope.result == 'success' && "
-                         "needs.scope.outputs.mode == 'portable' && 'ubuntu-latest' || 'macos-26' }}")
-        self.assertIn("bash Scripts/ci-check.sh portable", pr["steps"][1]["run"])
-        probe = pr["steps"][2]["run"]
+        self.assertIn("needs.scope.result != 'success'", pr["runs-on"])
+        self.assertIn("needs.scope.outputs.mode == 'portable'", pr["runs-on"])
+        self.assertIn("github.event_name == 'push' && needs.scope.outputs.mode == 'reuse'", pr["runs-on"])
+        self.assertIn("'ubuntu-latest' || 'macos-26'", pr["runs-on"])
+        self.assertIn('test "$RESULT" = success', pr["steps"][0]["run"])
+        self.assertIn("HEAD^{tree}", pr["steps"][2]["run"])
+        self.assertIn("bash Scripts/ci-check.sh probe", pr["steps"][3]["run"])
+        probe = pr["steps"][4]["run"]
         self.assertEqual([s for s in probe.splitlines() if "swift build" in s],
                          [s for s in probe.splitlines() if "--show-bin-path" in s])
         self.assertIn("MiniTools MiniToolsPowerHelper", probe)
 
-    def test_mainline_keeps_one_clean_traced_test_build_and_candidates_always_test(self):
+    def test_only_scheduled_and_manual_runs_trace_swift_and_candidates_always_test(self):
         codeql = workflow("codeql")
         self.assertIn("master", codeql["on"]["push"]["branches"])
         self.assertIn("workflow_dispatch", codeql["on"])
         self.assertIn("schedule", codeql["on"])
         self.assertNotIn("if", codeql["jobs"]["analyze"])
-        scope = codeql["jobs"]["scope"]
-        self.assertEqual(scope["runs-on"], "ubuntu-latest")
-        self.assertEqual(scope["if"], "github.event_name != 'pull_request'")
-        self.assertTrue(all(value == "read" for value in scope["permissions"].values()))
-        self.assertIn("bash Scripts/ci-check.sh portable", scope["steps"][1]["run"])
-        self.assertEqual(scope["steps"][-1]["if"], "github.event_name != 'workflow_dispatch'")
+        self.assertEqual(codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"], ["actions", "ruby"])
+        self.assertNotIn("scope", codeql["jobs"])
         swift = codeql["jobs"]["analyze-swift"]
-        for check in ["github.event_name != 'pull_request'", "needs.scope.result != 'success'",
-                      "github.event_name == 'push' && needs.scope.outputs.mode == 'portable'",
-                      "github.event_name == 'schedule' && needs.scope.outputs.mode == 'reuse'"]:
-            self.assertIn(check, swift["if"])
+        self.assertEqual(swift["if"], "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'")
         self.assertEqual(swift["runs-on"], "macos-26")
         self.assertEqual(swift["steps"][2]["with"]["build-mode"], "manual")
         self.assertEqual(swift["steps"][3]["run"], "swift test")

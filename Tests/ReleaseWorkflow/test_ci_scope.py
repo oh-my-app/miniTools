@@ -1,6 +1,4 @@
 """Offline policy checks. No runner state, Actions tokens or network required."""
-from datetime import datetime, timezone
-import plistlib
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -48,72 +46,56 @@ class ChangeScopeTests(unittest.TestCase):
             self.assertEqual(policy.plan(dict(env, GITHUB_EVENT_NAME="workflow_dispatch")), "probe")
             api.assert_not_called()
 
-    def test_exemption_requires_exact_version_only_replacement(self):
-        old = dict(CFBundleShortVersionString="2026.12.28.1", CFBundleVersion="1")
-        new = dict(old, CFBundleShortVersionString="2026.12.28.2")
-        for modified, mode, accept in [(new, b"100644", True), (new, b"120000", False),
-                                       (dict(new, CFBundleVersion="2"), b"100644", False),
-                                       (dict(new, SentryEnvironment="test"), b"100644", False)]:
-            values = [b"head prior", b"Support/Info.plist\0", b"100644 blob sha", mode + b" blob sha",
-                      plistlib.dumps(old), plistlib.dumps(modified)]
-            with patch.object(policy, "git", side_effect=values):
-                self.assertEqual(policy.same_inputs("prior", "head"), accept)
-        for paths in (b".github/workflows/codeql.yml\0", b"Support/Info.plist\0Package.resolved\0"):
-            with patch.object(policy, "git", side_effect=[b"head prior", paths]):
-                self.assertFalse(policy.same_inputs("prior", "head"))
 
-
-class WeeklyScanTests(unittest.TestCase):
+class MainlineTests(unittest.TestCase):
     def setUp(self):
-        self.now = datetime(2026, 12, 28, 12, 22, tzinfo=timezone.utc)
-        success = dict(status="completed", conclusion="success")
+        self.env = dict(GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY=policy.REPOSITORY,
+                        GITHUB_REF="refs/heads/master", BASE_SHA="base", GITHUB_SHA="new")
         repo = dict(full_name=policy.REPOSITORY)
-        self.run = dict(success, id=52, head_sha="head", event="push", head_branch="master",
-                        path=".github/workflows/codeql.yml", run_attempt=2, created_at="2026-12-28T08:10:37Z",
-                        repository=repo, head_repository=repo)
-        self.job = dict(success, id=161, name="Analyze (swift)", run_id=52, run_attempt=2,
-                        head_branch="master", head_sha="head", labels=["macos-26"],
+        self.pr = dict(number=141, merged_at="merged", merge_commit_sha="new",
+                       head=dict(repo=repo, ref="feature", sha="pr"), base=dict(repo=repo, sha="base", ref="master"))
+        success = dict(status="completed", conclusion="success")
+        self.run = dict(success, id=52, head_sha="pr", event="pull_request", head_branch="feature",
+                        path=".github/workflows/ci.yml", run_attempt=2, repository=repo, head_repository=repo)
+        self.job = dict(success, name="Build and test", run_id=52, run_attempt=2, head_sha="pr", labels=["macos-26"],
                         steps=[dict(success, name=name) for name in (
-                            "Check out repository", "Initialize CodeQL", "Build and test under Swift CodeQL",
-                            "Perform CodeQL analysis")])
-        self.job["steps"][-1].update(started_at="2026-12-28T08:32:37Z", completed_at="2026-12-28T08:34:24Z")
-        self.scan = dict(category="/language:swift", ref="refs/heads/master", commit_sha="head",
-                         analysis_key=".github/workflows/codeql.yml:analyze-swift", rules_count=27,
-                         tool=dict(name="CodeQL"), created_at="2026-12-28T08:34:12Z", error="", warning="")
+                            "Check out repository", "Verify tree tree for PR 141", "Validate source and run the selected suite",
+                            "Match both arm64 test executables to their symbols")])
 
-    def accepted(self):
-        data = [{"workflow_runs": [self.run]}, {"jobs": [self.job]}, [self.scan]]
-        with patch.object(policy, "api", side_effect=data), patch.object(policy, "complete_build", return_value=True):
-            return policy.recent_scan("head", self.now)
+    def plan(self, path="Package.swift", tree="tree"):
+        data = [[self.pr], {"tree": {"sha": tree}}, {"workflow_runs": [self.run]}, {"jobs": [self.job]}]
+        with patch.object(policy, "api", side_effect=data), patch.object(
+                policy, "git", side_effect=[b"new", b"new base", path.encode() + b"\0", b"tree"]):
+            return policy.plan(self.env)
 
-    def test_recent_full_push_is_required(self):
-        self.assertTrue(self.accepted())
+    def test_same_repository_squash_requires_exact_tested_tree_and_complete_attempt(self):
+        self.assertEqual(self.plan(), "reuse")
+        self.assertEqual(self.plan(tree="other"), "probe")
         for obj, overrides in (
-            (self.run, dict(event="pull_request")), (self.run, dict(event="schedule")),
-            (self.run, dict(head_repository=dict(full_name="other/fork"))),
-            (self.run, dict(created_at="2026-12-27T23:00:00Z")), (self.run, dict(head_branch="feature")),
-            (self.run, dict(path=".github/workflows/ci.yml")), (self.run, dict(conclusion="cancelled")),
-            (self.job, dict(head_sha="other")), (self.job, dict(run_attempt=1)),
-            (self.job, dict(conclusion="skipped")), (self.job["steps"][2], dict(conclusion="skipped")),
-            (self.scan, dict(rules_count=0)), (self.scan, dict(category="/language:ruby")),
-            (self.scan, dict(commit_sha="other")), (self.scan, dict(warning="incomplete")),
-            (self.scan, dict(created_at="2026-12-28T07:00:00Z")),
+            (self.pr, dict(merged_at=None)), (self.pr, dict(merge_commit_sha="other")),
+            (self.pr["base"], dict(sha="other")), (self.pr["head"], dict(repo=dict(full_name="fork"))),
+            (self.run, dict(event="push")), (self.run, dict(head_repository=dict(full_name="fork"))),
+            (self.run, dict(head_sha="other")), (self.run, dict(conclusion="cancelled")),
+            (self.run, dict(path=".github/workflows/other.yml")), (self.job, dict(labels=["ubuntu-latest"])),
+            (self.job, dict(run_attempt=1)), (self.job, dict(head_sha="other")),
+            (self.job["steps"][1], dict(name="Verify tree other for PR 141")),
+            (self.job["steps"][1], dict(name="Verify tree tree for PR 42")),
+            (self.job["steps"][2], dict(conclusion="skipped")), (self.job["steps"][3], dict(conclusion="skipped")),
         ):
             with self.subTest(overrides=overrides), patch.dict(obj, overrides):
-                self.assertFalse(self.accepted())
+                self.assertEqual(self.plan(), "probe")
 
-    def test_logs_require_real_tests_and_complete_swift_coverage(self):
-        for tests, scanned, accepted in [(351, 2, True), (0, 2, False), (351, 1, False)]:
-            log = (f"Test Suite 'All tests' passed\nExecuted {tests} tests, with 0 failures\n"
-                   f"CodeQL scanned {scanned} out of 2 Swift files")
-            with patch.object(policy, "git", return_value=b"Package.swift\0Sources/F.swift\0"), \
-                    patch.object(subprocess, "check_output", return_value=log.encode()):
-                self.assertEqual(policy.complete_build(161, "head"), accepted)
+    def test_policy_changes_cannot_attest_themselves_and_swift_without_probe_still_tests(self):
+        for path in policy.POLICY:
+            self.assertNotEqual(self.plan(path), "reuse")
+        self.job["steps"].pop()
+        self.assertEqual(self.plan("Sources/MiniTools/Foo.swift"), "reuse")
+        self.job["steps"].pop()
+        self.assertEqual(self.plan("Sources/MiniTools/Foo.swift"), "swift")
 
     def test_missing_or_inaccessible_evidence_runs_the_full_suite(self):
-        env = dict(GITHUB_EVENT_NAME="schedule", GITHUB_REPOSITORY=policy.REPOSITORY,
-                   GITHUB_REF="refs/heads/master", GITHUB_SHA="head")
         for error in (KeyError(), IndexError(), subprocess.TimeoutExpired("gh", 15),
                       subprocess.CalledProcessError(1, "gh")):
-            with patch.object(policy, "git", return_value=b"head"), patch.object(policy, "api", side_effect=error):
-                self.assertEqual(policy.plan(env), "probe")
+            with patch.object(policy, "git", side_effect=[b"new", b"new base", b"Package.swift\0"]), \
+                    patch.object(policy, "api", side_effect=error):
+                self.assertEqual(policy.plan(self.env), "probe")

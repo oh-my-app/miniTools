@@ -1,7 +1,8 @@
 name: CI
 
 on:
-  # Mainline runs the same suite inside the Swift CodeQL build.
+  push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -14,7 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Do not let a docs push cancel an earlier unverified source change.
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +24,12 @@ jobs:
     name: Select checks and validate build inputs
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
+      tree: ${{ steps.plan.outputs.tree }}
       mode: ${{ steps.plan.outputs.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -32,21 +39,22 @@ jobs:
       - name: Classify the merge with the base branch policy
         id: plan
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REQUESTED: ${{ inputs.sentry_probe || false }}
         run: |
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             if [[ "$REQUESTED" == true ]]; then mode=probe; else mode=swift; fi
             echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_BASE_REF" == master ]] && git cat-file -e "$BASE_SHA:Scripts/ci_scope.py" 2>/dev/null &&
+          elif [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_BASE_REF" == master ]] && git cat-file -e "$BASE_SHA:Scripts/ci_scope.py" 2>/dev/null &&
             git show "$BASE_SHA:Scripts/ci_scope.py" > "$RUNNER_TEMP/policy.py"; then
             python3 -I "$RUNNER_TEMP/policy.py"
           else
             echo "Base policy unavailable, requesting full macOS validation"
           fi
       - name: Check scripts, plists and release regressions before macOS
-        if: steps.plan.outputs.mode != 'portable'
         run: bash Scripts/ci-check.sh portable
 
   test:
@@ -54,36 +62,42 @@ jobs:
     needs: scope
     # A failed/missing classifier must never leave the required check skipped.
     if: ${{ !cancelled() }}
-    runs-on: ${{ needs.scope.result == 'success' && needs.scope.outputs.mode == 'portable' && 'ubuntu-latest' || 'macos-26' }}
+    runs-on: >-
+      ${{ (needs.scope.result != 'success' || needs.scope.outputs.mode == 'portable' ||
+           (github.event_name == 'push' && needs.scope.outputs.mode == 'reuse')) && 'ubuntu-latest' || 'macos-26' }}
     timeout-minutes: 20
     steps:
+      - name: Require successful Linux checks
+        env:
+          RESULT: ${{ needs.scope.result }}
+        run: test "$RESULT" = success
       - name: Check out repository
+        if: runner.os == 'macOS'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 2
 
+      - name: Verify tree ${{ needs.scope.outputs.tree }} for PR ${{ github.event.pull_request.number || 0 }}
+        if: runner.os == 'macOS'
+        env:
+          EXPECTED_TREE: ${{ needs.scope.outputs.tree }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
       - name: Validate source and run the selected suite
+        if: runner.os == 'macOS'
         id: tests
         env:
           MODE: ${{ needs.scope.outputs.mode }}
-          SCOPE_RESULT: ${{ needs.scope.result }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            bash Scripts/ci-check.sh portable
+          bash Scripts/ci-check.sh platform
+          if [[ "$MODE" == swift ]]; then
+            swift test
           else
-            if [[ "$SCOPE_RESULT" != success ]]; then
-              bash Scripts/ci-check.sh portable
-            fi
-            bash Scripts/ci-check.sh platform
-            if [[ "$MODE" == swift ]]; then
-              swift test
-            else
-              bash Scripts/ci-check.sh probe
-              echo "probe=true" >> "$GITHUB_OUTPUT"
-            fi
-            test "$SCOPE_RESULT" = success
+            bash Scripts/ci-check.sh probe
+            echo "probe=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Match both arm64 test executables to their symbols
         if: steps.tests.outputs.probe == 'true'

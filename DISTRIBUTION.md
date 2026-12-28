@@ -146,13 +146,13 @@ Swift 常规 CI 保留单元测试所需编译；发行配置的 arm64 构建由
 PR 与主线的便携检查运行 `bash Scripts/ci-check.sh portable`，包括差异、plist、Shell、Ruby 和发行回归。
 发行候选继续无参数执行该脚本，独立验证准确候选 SHA。测试失败保留证据并修复。
 
-主线仅在推送前的 SHA 是当前首个父提交、且全部变更可在 Linux 检查时省去 Swift 作业。
-其他主线构建先在 Mac 报告工具链并校验 plist，再用 CodeQL 提取一次完整的 `swift test`。
-定时任务只复核最近一次同仓 `master` 推送的 `codeql.yml`，要求发起不超过 12 小时、
-同一轮 Mac 作业和关键步骤成功、全套测试通过、Swift 覆盖文件数与 Git 树相符，并有对应
-SHA 和分析时段的有效 Swift 扫描记录。定时提交须为同一 SHA，或其唯一直接子提交且只有
-`Support/Info.plist` 的 `CFBundleShortVersionString` 按发行格式变化。其余情况或 API 不可用
-都重新扫描。跳过的检查不会延长窗口，手动 CodeQL 强制全量，Actions 和 Ruby 扫描始终保留。
+主线推送在 `ci.yml` 单独判断。仅直接单父提交可按上述白名单在 Linux 完成。
+其他改动只有在同仓 PR 已合并到准确主线提交、基线匹配、PR head 与主线文件树完全相同，
+且准确 head 最新一轮 `ci.yml` PR 检查在 `macos-26` 实际核对该树和 PR 编号并通过测试时才复用。
+需要 probe 时还要有两个符号校验成功的步骤。修改 CI 策略本身、API 失败或证据不全均重新测试。
+过期 PR 作业可取消。主线不同提交分别检查，避免文档推送取消尚未完成的源码测试。
+日常 `codeql.yml` 仅扫 Actions 和 Ruby。每周及手动始终启动 Swift CodeQL 完整扫描，
+使用一次干净的 `swift test` 提取，不复用之前的扫描。正式提升仍依赖准确候选的独立质量检查。
 
 源码 PR 合入后可使用受信任 `master` workflow 按合入后的准确 branch head SHA 派发发行，
 以实际 Actions run、候选身份和最终制品校验验证流程。签名、公证、架构、Gatekeeper 与更新
