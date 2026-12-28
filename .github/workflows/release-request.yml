@@ -1,0 +1,22 @@
+name: Release request
+
+on:
+  pull_request:
+    types: [labeled, synchronize, ready_for_review]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  request:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      !startsWith(github.head_ref, 'release/auto-') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'release') &&
+      contains(github.event.pull_request.labels.*.name, 'release')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Signal the default-branch coordinator without checking out PR content
+        run: echo 'Release requested. The coordinator will recheck the live PR and actor.'

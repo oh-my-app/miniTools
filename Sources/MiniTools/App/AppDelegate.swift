@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         appController?.stop()
-        SentryMonitoring.shared.disable()
+        SentryMonitoring.shared.stopAtTermination()
     }
 
     func showSettings() {

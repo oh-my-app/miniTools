@@ -48,8 +48,7 @@ jobs:
 
   analyze-swift:
     name: Analyze (swift)
-    # Swift 的提取器需要完整构建一遍工程（实测约 15 分钟），只在定时、手动和合并后的推送里
-    # 运行，让每次 PR 不必等它。
+    # Trace the clean SwiftPM test build instead of allocating a second mainline Mac.
     if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 60
@@ -59,15 +58,24 @@ jobs:
       security-events: write
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Initialize CodeQL
+        id: codeql
         uses: github/codeql-action/init@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4
         with:
           languages: swift
-          build-mode: autobuild
+          build-mode: manual
+
+      - name: Build and test under Swift CodeQL
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: bash Scripts/ci-check.sh
 
       - name: Perform CodeQL analysis
+        if: ${{ !cancelled() && steps.codeql.outcome == 'success' }}
         uses: github/codeql-action/analyze@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4
         with:
           category: "/language:swift"

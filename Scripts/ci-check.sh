@@ -11,7 +11,7 @@ git diff --check
 plutil -lint Support/Info.plist
 for key in SentryDSN SentryEnvironment; do
     if /usr/libexec/PlistBuddy -c "Print :$key" Support/Info.plist >/dev/null 2>&1; then
-        echo "Sentry runtime configuration must stay in the launching process environment: $key" >&2
+        echo "Sentry runtime configuration must not be present in Info.plist: $key" >&2
         exit 1
     fi
 done
