@@ -3,21 +3,26 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: Exact source commit at an open development PR head
+        description: Exact source SHA at a repository branch head
         required: true
         type: string
-  pull_request_target:
-    types: [labeled, synchronize, ready_for_review]
+  workflow_run:
+    workflows: [Release request]
+    types: [completed]
 permissions:
   contents: read
 jobs:
   prepare:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.head.repo.full_name == github.repository &&
-       !github.event.pull_request.draft &&
-       !startsWith(github.event.pull_request.head.ref, 'release/auto-') &&
-       contains(github.event.pull_request.labels.*.name, 'release'))
+      github.repository == 'oh-my-brew/miniTools' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.path == '.github/workflows/release-request.yml' &&
+        github.event.workflow_run.run_attempt == 1 &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        !startsWith(github.event.workflow_run.head_branch, 'release/auto-')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -33,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 541ff44ac19723c760290687108c2b5f3f5a0b6e
+          ref: 3e9b4efed47c39262fd6601a55ef7d222b346ca0
           path: .release-automation
           persist-credentials: false
       - name: Reserve latest candidate and isolated version PR
@@ -41,11 +46,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PRODUCT: miniTools
+          CANDIDATE_SKIP_PR_CI: '1'
         run: python3 .release-automation/scripts/fast_release.py prepare
 
   test:
     needs: prepare
-    name: Build and test
+    if: needs.prepare.outputs.candidate != ''
+    name: Test release candidate
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
@@ -59,7 +66,11 @@ jobs:
           persist-credentials: false
       - name: Candidate tests in parallel with packaging
         id: tests
-        run: bash Scripts/ci-check.sh
+        env:
+          CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          bash Scripts/ci-check.sh
       - name: Report exact candidate result for branch protection
         if: always()
         env:
@@ -92,6 +103,7 @@ jobs:
 
   security:
     needs: prepare
+    if: needs.prepare.outputs.candidate != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -106,15 +118,22 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.candidate }}
           persist-credentials: false
+      - name: Verify candidate checkout for analysis
+        env:
+          CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE"
       - uses: github/codeql-action/init@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2
         with:
           languages: ${{ matrix.language }}
       - uses: github/codeql-action/analyze@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2
         with:
           category: fast-candidate-${{ matrix.language }}
+          ref: refs/heads/release/auto-${{ github.run_id }}
+          sha: ${{ needs.prepare.outputs.candidate }}
 
   package:
     needs: prepare
+    if: needs.prepare.outputs.candidate != ''
     runs-on: macos-26
     timeout-minutes: 30
     env:
@@ -131,11 +150,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 541ff44ac19723c760290687108c2b5f3f5a0b6e
+          ref: 3e9b4efed47c39262fd6601a55ef7d222b346ca0
           path: .release-automation
           persist-credentials: false
       - name: Reject superseded candidates before build or signing
-        run: python3 .release-automation/scripts/fast_release.py check
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_COMMIT"
+          python3 .release-automation/scripts/fast_release.py check
       - name: Reuse immutable Beta after a retry
         id: existing
         run: |
@@ -236,6 +257,7 @@ jobs:
 
   beta:
     needs: [prepare, package]
+    if: needs.prepare.outputs.candidate != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -250,7 +272,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 541ff44ac19723c760290687108c2b5f3f5a0b6e
+          ref: 3e9b4efed47c39262fd6601a55ef7d222b346ca0
           path: .release-automation
           persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -269,6 +291,7 @@ jobs:
 
   promote:
     needs: [prepare, test, security, beta]
+    if: needs.prepare.outputs.candidate != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -290,7 +313,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
-          ref: 541ff44ac19723c760290687108c2b5f3f5a0b6e
+          ref: 3e9b4efed47c39262fd6601a55ef7d222b346ca0
           path: .release-automation
           persist-credentials: false
       - name: Protected merge and same-artifact automatic promotion

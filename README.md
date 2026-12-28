@@ -1,6 +1,6 @@
 # miniTools
 
-[![CI](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml/badge.svg)](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml)
+[![主线测试和 CodeQL](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml/badge.svg?branch=master)](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml)
 
 一个面向个人高频场景的轻量级 macOS 菜单栏效率工具，提供剪贴板历史、编码转换、Safari 窗口切换和窗口管理等能力。
 
@@ -122,9 +122,11 @@ DS_Store 管理默认关闭。开启后使用 FSEvents 监听磁盘根目录，�
 
 ## 可选错误监控
 
-miniTools 默认关闭 Sentry。通过 Finder 启动、Sparkle 更新或 Homebrew 安装后，可在“设置 → 通用 → 诊断”安全输入 DSN，点击“仅本次启用”。这里显示状态、环境和监控版本，可随时停用。输入只在内存中处理，请勿通过剪贴板传递。退出后需重新授权。
+miniTools 默认关闭 Sentry。“设置 → 通用 → 诊断”显示状态、授权来源、环境和监控版本。只需临时使用时，可以在安全输入框中输入 DSN 并点击“仅本次启用”。输入只在内存中处理，请勿通过剪贴板传递。
 
-也可由受信任的启动进程提供 `SENTRY_DSN`。应用读取后移除该环境变量，不写入 Info.plist、应用包或持久化设置。`SENTRY_DISABLED=1` 禁止两种启用方式。默认环境是 `production`，Beta 验证时由启动进程指定 `SENTRY_ENVIRONMENT=staging`。两个渠道使用相同的应用包。
+要在指定设备上跨启动启用，可由当前用户在 `~/Library/Application Support/com.omzcj.minitools/Monitoring/sentry.conf` 配置单行 `SENTRY_DSN=<该项目的 DSN>`。`Monitoring` 目录权限须为 `0700`，文件为 `0600`，均归当前用户所有，不能使用链接或额外 ACL。文件在本机以明文保存，请勿同步或提交。Finder 启动、Sparkle 更新和 Homebrew 安装后均在下次启动时读取。配置无效时保持关闭。
+
+点击“在此设备上停用”并确认，会立即停止监控，并以单行 `disabled` 替换设备文件。也可在应用退出后直接下发这一行。重新启用需要明确替换该文件并重启。删除文件后恢复默认行为，允许仅本次输入或由受信任的启动进程提供 `SENTRY_DSN`，应用读取后移除该变量。`SENTRY_DISABLED=1` 优先禁止本次启用。默认环境是 `production`，Beta 验证时由启动进程指定 `SENTRY_ENVIRONMENT=staging`。两个渠道使用相同的应用包。
 
 启用后，应用报告脱敏的原生崩溃、剪贴板历史存储错误、会话健康，并抽样记录 5% 的历史索引、复制处理、OCR 和 Safari 窗口扫描耗时。不会发送剪贴板内容、窗口标题、文件路径、命令参数或请求内容。SDK 会缓存待发送数据，使用随机安装标识统计会话。崩溃报告可能在下次启用时发送。停用会结束会话并关闭 SDK，已提交的报告不会撤回。
 
@@ -132,8 +134,8 @@ miniTools 默认关闭 Sentry。通过 Finder 启动、Sparkle 更新或 Homebre
 
 自动化测试统一交由 GitHub Actions 执行，开发机无需安装 Swift/Xcode 或先运行本地测试。
 
-源码 PR 与主分支 CI、发行候选使用同一个 `Scripts/ci-check.sh` 入口，在 macOS runner
-完成 Swift 单元测试、发行回归测试和配置/脚本校验。正式版仍须等待准确候选的必需检查通过。
+源码 PR、主分支与发行候选使用同一个 `Scripts/ci-check.sh` 入口，在 macOS runner
+完成 Swift 单元测试、发行回归测试和配置/脚本校验。主线测试与 Swift CodeQL 共用一次编译。自动候选的检查由发行工作流在准确候选提交上独立执行，正式版仍须等待全部必需检查通过。
 自动化不会启动应用或操作真实系统状态，真实交互与权限是否验收需单独说明。
 
 ## 发行与 Homebrew

@@ -3,8 +3,12 @@
 ## 自动发行（2026-10-25 用户决定）
 
 开发完成后立即从固定源码提交启动 `.github/workflows/beta.yml`，不等源码 CI 或人工体验确认。
-同仓库、非 draft 的开发 PR 添加 `release` 标签后，后续 source 更新会自动请求新候选；
-也可由仓库 writer 对本仓库分支的准确 head 派发：
+面向 `master` 的同仓非草稿开发 PR 添加 `release` 标签后，更新源码或从草稿转为就绪也会请求候选。
+`release-request.yml` 只发出 `Release request` 信号，无令牌权限、不 checkout、不上传制品。
+默认分支 `beta.yml` 监听 `workflow_run.completed`，限定成功的首次同仓 PR 信号及准确工作流路径。
+固定版 brew-ci 复核发起人写权限、唯一开放 PR、分支、最新 SHA、标签与草稿状态。重复或已失效的请求不生成候选，后续任务均要求非空候选 SHA。撤标、关闭、转为草稿或变更 head 后旧请求不能继续发布。
+
+仓库 writer 也可从默认分支对本仓库分支的准确 head 单次派发。不要为同一请求同时使用两个入口。
 
 ```sh
 gh workflow run beta.yml --ref master --field source_ref=<40位准确源码SHA>
@@ -15,6 +19,7 @@ gh workflow run beta.yml --ref master --field source_ref=<40位准确源码SHA>
 - Beta、manifest、SHA 不可覆盖。重试已存在的 Beta 时下载原制品，不重新构建。失败保留候选与 CI 证据；修复后创建新版本，旧版本不覆盖。
 - `release-state` 分支保留最新候选与版本预留。准备候选、移动 Beta feed、正式提升共用 publication concurrency；构建/测试不持有发布锁。发布前核对候选身份及开发 PR 最新 head，已取代候选不得写 feed 或正式版。
 - 自动测试报告到准确候选 SHA，保留原有严格分支保护。CI 成功后以 squash 合入候选 PR，要求合入 tree 与已测试候选 tree 完全一致；有冲突或并发基线变化时停止，不绕过保护，不把不同源码当作同一候选。
+- `CANDIDATE_SKIP_PR_CI=1` 仅让协调器为自动候选的版本提交添加 `[skip ci]`，避免 bot PR 再产生待批准的 CI 和 CodeQL。普通 PR 不按来源分支名跳过测试。候选测试、Actions/Ruby CodeQL 和打包分别核验 checkout，扫描结果关联候选 ref/SHA。测试后回读 `Build and test` 的 SHA、状态 ID、结果和本次 run 链接。若必需状态缺失或保护规则仍阻止合入，应停止提升、核对状态并修复，不批准替代作业或绕过保护。
 - 正式版从 GitHub 下载 Beta 原制品，验证 manifest 和 SHA，然后发布相同字节；不重新构建、签名或公证。正式标签指向同 tree 的合入 commit，manifest 保留 source/candidate 身份。
 - 不要求 Git 标签签名，不为此维护额外密钥；正式标签仍不可覆盖，指向受保护合入且 tree 与候选一致的 commit。应用签名、公证及更新签名不受此简化影响。
 - 不再需要发布 subagent、`release-approved` 标签、人工复制候选 SHA 批准或单独 Promote 派发。失败任务可从同一 Actions run 重跑；新源码使用新请求。产品 Release 完成不等待 Tap，不升级设备，不发送飞书通知。
@@ -34,15 +39,29 @@ Developer ID、公证、helper、arm64 和 Sparkle 签名证据，不启动本�
 
 ## Sentry 发行关联
 
-CI 不注入运行时 DSN。Finder、Sparkle 和 Homebrew 用户可以在设置中仅为本次运行启用，
-也可从启动进程注入 `SENTRY_DSN`。两者均不写入 app、Info.plist 或持久化配置。默认关闭，
-`SENTRY_DISABLED=1` 可阻止启用。Beta 验证时由启动进程指定 `SENTRY_ENVIRONMENT=staging`。
+CI 不注入运行时 DSN，app、Info.plist 和 PowerHelper 不含凭据。默认关闭。指定设备由当前账户
+在 `~/Library/Application Support/com.omzcj.minitools/Monitoring/sentry.conf` 外部下发 UTF-8 单行
+`SENTRY_DSN=<该项目的 DSN>` 或 `disabled`，可带一个末尾 LF。退出应用后用私密输入流在同目录
+写临时文件再原子替换，禁止命令行参数、回显、历史、全局环境或同步。`Monitoring` 为 `0700`，
+文件为 `0600`，当前用户所有、无额外 ACL、无链接。文件缺失时可仅本次授权。`SENTRY_DISABLED=1`
+可阻止本次启用。Beta 验证时由启动进程指定 `SENTRY_ENVIRONMENT=staging`。
+
+设备验收可在正常启动、正常退出及再次启动后按进程核对本机统一日志。
+
+```sh
+/usr/bin/log show --last 15m --style compact --predicate 'subsystem == "com.omzcj.minitools" AND category == "SentryMonitoring"'
+```
+
+`event=launch status=active source=device` 同时记录校验后的环境和 release。正常关闭已启用的会话后
+记录 `event=exit status=off`。再次启动应仍显示设备来源。替换为 `disabled` 后下次启动应显示
+`status=device_disabled`。`unsafe_file`、`malformed_file` 或 `disable_failed` 需要检查本地配置。
+这些记录只反映主程序生命周期。另在 Sentry 核对目标版本的会话，不要用日志代替接收证据。
 
 1. 涉及诊断实现的源码 PR 在原有 macos-26 job 的完整测试后运行 `Scripts/sentry_probe.py`。
    真实 Cocoa SDK 仅向本机回环地址发送合成数据。保留一天的 `sdk-probe-<源码 SHA>` 包含
    脱敏收据及未签名测试构建的两个 dSYM。真实 smoke 仅转发核验过的 staging 合成数据，
    复核 `sentry_test=true`、CI 版本、Issue、会话与计时。测试符号与正式符号分开核验。
-2. `beta.yml` 用固定的 brew-ci 提交 `541ff44ac19723c760290687108c2b5f3f5a0b6e`。
+2. `beta.yml` 用固定的 brew-ci 提交 `3e9b4efed47c39262fd6601a55ef7d222b346ca0`。
    测试回写前核对候选 PR head 和 checkout SHA，回读同一提交的 `Build and test` 状态。
    公证完成后 `Scripts/sentry_symbols.py` 校验 ZIP 版本、主程序和 PowerHelper 的 arm64 UUID、
    对应 dSYM 的 DWARF 信息。符号及 `debug-ids.json` 在独立 Artifact 保留七天，不随 ZIP 发布。
@@ -119,9 +138,10 @@ Swift 常规 CI 保留单元测试所需编译；发行配置的 arm64 构建由
 
 ## 验证职责（2026-11-07）
 
-常规开发与发行不再要求本地 `swift test`、构建或 macOS 平台校验。源码 PR CI 和准确发行候选
+常规开发与发行不再要求本地 `swift test`、构建或 macOS 平台校验。源码 PR CI、主线 Swift CodeQL 和准确发行候选
 均在 GitHub Actions macOS runner 调用 `Scripts/ci-check.sh`，统一运行 Swift 单元测试、发行
 回归测试、Info.plist 和 Shell 校验；测试失败保持候选证据并修复，不取消质量或分支保护门禁。
+主线推送只在 `codeql.yml` 的 Swift 作业中构建一次。先初始化手动提取，复用全量测试的干净编译，再分析。定时和手动 CodeQL 使用相同入口。普通 PR 保留独立 CI 以及 Actions、Ruby 扫描。
 源码 PR 合入后可使用受信任 `master` workflow 按合入后的准确 branch head SHA 派发发行，
 以实际 Actions run、候选身份和最终制品校验验证流程。签名、公证、架构、Gatekeeper 与更新
 签名检查继续由发行 Actions 执行。本机仅审阅源码、检查 diff、发起和查询 Actions，不安装或启动应用。

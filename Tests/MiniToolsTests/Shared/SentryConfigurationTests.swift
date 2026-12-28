@@ -32,7 +32,7 @@ final class SentryConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.tracesSampleRate, 0.05)
     }
 
-    func testEnvironmentInjectionIsTheOnlySentryConfigurationSource() {
+    func testProcessOverridesIgnorePlistMonitoringKeys() {
         let input = fakeInput
         let configuration = MiniToolsSentryConfiguration.from(
             info: [
@@ -106,9 +106,9 @@ final class SentryConfigurationTests: XCTestCase {
         let valid = configuration(["SENTRY_DSN": fakeInput])
         monitor.enable(valid)
         monitor.enable(valid)
-        XCTAssertEqual(monitor.status, .active(environment: "production", release: valid.release))
-        monitor.disable()
-        monitor.disable()
+        XCTAssertEqual(monitor.status, .active(source: .process, environment: "production", release: valid.release))
+        monitor.endSession()
+        monitor.endSession()
         XCTAssertEqual(monitor.status, .off)
         XCTAssertEqual(calls, ["start", "stop"])
     }

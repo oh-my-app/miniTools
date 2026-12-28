@@ -71,7 +71,9 @@
 
 ### Sentry 错误监控
 
-- `SentryMonitoring` 在主线程管理 `assassinor/minitools` 的 Cocoa SDK。`applicationDidFinishLaunching` 读取并清除启动进程的 `SENTRY_DSN`。没有有效 DSN 不启动 SDK。Finder、Sparkle、Homebrew 用户可在“通用 → 诊断”通过 `SecureField` 明确授权，把 `SENTRY_DSN` 注入局部环境字典，提交或离开页面清空输入。禁止更改全局环境、保存凭据或在状态中回显。`SENTRY_DISABLED=1` 优先。可识别的 Sentry Cloud DSN 文本、HTML、RTF 表示跳过历史采集，不能据此假设其他应用或系统剪贴板安全。
+- `SentryMonitoring` 在主线程管理 `assassinor/minitools` 的 Cocoa SDK。主程序启动时取出并清除 `SENTRY_DSN`，`SENTRY_DISABLED=1` 优先。`DeviceMonitoringFile` 仅读取当前账户的 `~/Library/Application Support/com.omzcj.minitools/Monitoring/sentry.conf`。没有配置时保持关闭，仍允许受信任的启动进程注入或用户通过 `SecureField` 仅本次授权。提交或离开页面清空输入，不把输入写到磁盘。可识别的 Sentry Cloud DSN 文本、HTML、RTF 表示跳过历史采集，不能据此假设其他应用或系统剪贴板安全。
+- 设备配置在启动时一次读取。`com.omzcj.minitools` 归当前用户所有且组和其他用户不可写。`Monitoring` 和文件必须为当前有效 UID 所有，权限分别为 `0700`、`0600`，无额外 ACL。使用 `O_NOFOLLOW_ANY`、目录描述符、`openat` 和 `fstat` 检查路径，拒绝软链接、文件硬链接及非普通文件。文件上限 1024 字节，UTF-8 单行 `SENTRY_DSN=<Sentry Cloud HTTPS DSN>` 或 `disabled`，允许一个结尾 LF，不接受空白、引号、注释或其他键。已有文件优先于启动注入，停用或不安全、不可读、格式错误时关闭且禁止回退。不要通过偏好、钥匙串、全局环境、日志、参数或 helper 传递凭据。
+- 应用只在用户明确确认设备停用时创建或替换文件，先结束会话，再在同一私有目录独占创建临时文件，写 `disabled`、同步、原子替换并回读。失败时本次仍停用，但必须提示下次启动前核查。正常退出只关闭 SDK。文件由设备用户主动下发，跨更新生效，禁止把它加入备份同步、打包或 CI。无界面验收命令见 `DISTRIBUTION.md`。
 - `SENTRY_ENVIRONMENT` 只接受 production（默认）、staging、development、test。`SENTRY_RELEASE` 默认 `com.omzcj.minitools@<CFBundleShortVersionString>`，只接受产品日期版本格式。非生产测试可追加 `-ci.<12 位源码 SHA>`。Beta 和稳定包相同，运行环境不能由下载渠道推断。无效配置拒绝启用。
 - 手工开始和结束 Release Health 会话，停用或退出时关闭 SDK。会话含 SDK 随机安装标识，已启用时 SDK 可缓存崩溃和未发送数据。崩溃可能在下次启用时提交，保留合法的原版本和环境。helper 本身不启动 SDK。
 - 错误采样 100%，仅允许原生 fatal、固定历史存储读写错误和 staging 的 `MiniToolsSDKSmoke`。取消不报错。测试错误及耗时必须带 `sentry_test=true`。`ResponsivenessMetrics` 仅为历史索引、剪贴板处理、OCR、Safari 扫描开启 5% 手工 trace。关闭自动埋点、网络、文件、日志、默认 PII 和 breadcrumbs。`beforeSend` 重建错误和标签，删除用户、请求、参数、环境、消息、异常原文、上下文、路径、线程名、源码和寄存器，保留符号化所需地址与镜像 UUID。结束计时前清理根 span 数据，避免序列化时重新附加线程信息。

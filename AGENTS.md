@@ -44,7 +44,7 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 
 常规开发和发行会话不在本地执行 `swift test`、`swift build` 或 macOS 平台校验；不要求开发机安装 Swift/Xcode，也不借助其他设备绕行测试。自动化检查统一在 GitHub CI / Actions 的 macOS runner 上执行，不能因为本机缺少工具链跳过远端质量门禁。
 
-- `.github/workflows/ci.yml` 在源码 PR、主分支推送及手动派发时运行 `Scripts/ci-check.sh`。
+- `.github/workflows/ci.yml` 在普通源码 PR 和手动派发时运行 `Scripts/ci-check.sh`。主分支推送、定时和手动 Swift CodeQL 由 `codeql.yml` 在同一个 macOS job 内用该入口完成测试和提取。不要为主线推送再开第二次 Swift 构建。
 - `.github/workflows/beta.yml` 对准确候选 SHA 运行同一检查入口，与签名打包并行；测试或安全检查失败不得提升正式版。
 - `Scripts/ci-check.sh` 统一执行工具链报告、`git diff --check`、Info.plist 校验、Shell 语法检查、发行回归测试和 `swift test`。架构或依赖变化时，在 Actions 补充 arm64 release 构建验证。
 - UI、快捷键、AX、鼠标监听变更需补充可隔离单元测试；测试不得启动应用、操作真实剪贴板、Safari、系统设置或发送真实输入。窗口调整通过内存矩形和伪读写验证，不安装第三方应用、不增加 GUI 自动化、CI job 或矩阵；真实流畅度与到位情况由用户体验反馈。
@@ -56,6 +56,7 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 ## 发行边界
 
 - 发行入口、候选身份与失败恢复统一见 [DISTRIBUTION.md](DISTRIBUTION.md)，从准确源码请求Actions独立候选。
+- `release-request.yml` 仅用无权限、无 checkout 的 PR 信号。默认分支 `beta.yml` 从 `workflow_run` 或手动准确 SHA 进入固定版 brew-ci。只对自动生成的候选版本提交启用 `CANDIDATE_SKIP_PR_CI=1`。禁止普通 PR 按分支名跳过检查，候选必须实际运行测试和 CodeQL 并回读准确 SHA 的必需状态。
 - Beta构建与质量检查并行；必需检查通过后自动提升同一ZIP，不等人工批准、不依赖发布代理。
 - 保留Developer ID、Team ID、helper身份、Apple公证、stapling、Sparkle签名与必要CI；取消额外Git标签签名门禁不改变应用签名要求。
 - 过期候选不得写feed或正式版；不重建或覆盖已发布制品。产品Release不等待Tap、不升级设备、不发送飞书通知。
@@ -97,6 +98,6 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 - AppKit/SwiftUI 桥接处尤其注意主线程、窗口生命周期、隐式动画和异步回调越界。
 - 添加新功能时同步检查设置入口、`AppCommand`、快捷键/鼠标可分配性、状态栏文案和测试，但不要为了“统一”制造没有实际复用价值的抽象。
 - 用户可见行为、默认值、权限或发行方式发生变化时，同步更新 README、DISTRIBUTION 和本文件中对应部分。
-- Sentry Cocoa 使用 SwiftPM 的 `SentrySPM`，默认关闭。仅允许启动进程注入 `SENTRY_DSN`（读取后移除），或用户在“通用 → 诊断”明确授权后用安全输入框向本次运行的内存配置注入同一字段。禁止写入 Info.plist、app、偏好、钥匙串、日志、回复、CI 或仓库。`SENTRY_DISABLED=1` 禁止本次启用。环境与 release 只允许进程环境覆盖。不得给 helper 注入凭据。
+- Sentry Cocoa 使用 SwiftPM 的 `SentrySPM`，默认关闭。仅主程序允许用户在指定设备明确配置 `~/Library/Application Support/com.omzcj.minitools/Monitoring/sentry.conf`，属主、权限、链接、ACL 和格式必须严格验证。应用只能写 `disabled`，正常退出不可改变持久授权。文件不存在时保留 `SENTRY_DSN` 启动注入（读取后移除）和“通用 → 诊断”仅本次安全输入。无效文件或停用标记禁止回退。`SENTRY_DISABLED=1` 优先。环境与 release 只允许进程环境覆盖。DSN 禁止写入 Info.plist、app、偏好、钥匙串、全局环境、日志、回复、CI 或仓库，不传给 helper。文件测试只用临时目录及合成值。
 - 只允许固定错误码与脱敏崩溃，错误采样 100%，四项固定操作的耗时采样 5%。不得上传剪贴板、用户输入、应用标识、路径、请求、环境变量、参数或任意上下文。仅在 staging 验证 `sentry_test=true` 的合成事件。CI 用回环接收器和临时缓存，不发送真实事件。真实验证须单独核对项目、源码 SHA、Issue 和告警隔离。
 - 发行须核对最终 ZIP 中 app/helper 与独立 dSYM 的 arm64 UUID。配置 `SENTRY_AUTH_TOKEN` 时通过固定 CLI 上传到 `assassinor/minitools`。用固定 brew-ci 脚本在 Beta 成功后记录 staging、同一 ZIP 正式提升后记录 production，见 `DISTRIBUTION.md`。CI 回环、符号上传与 deploy 不能代替桌面运行时验收。

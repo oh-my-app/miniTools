@@ -1,10 +1,7 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - main
-      - master
+  # Mainline runs the same suite inside the Swift CodeQL build.
   pull_request:
   workflow_dispatch:
     inputs:
@@ -42,7 +39,8 @@ jobs:
         run: |
           if [[ "$REQUESTED" == true ]] || { [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
             ! git diff --quiet HEAD^ HEAD -- Sources/MiniTools/Shared/Diagnostics \
-              Scripts/sentry_*.py Tests/MiniToolsTests/Shared/SentryConfigurationTests.swift; }; then
+              Sources/MiniTools/{App/AppDelegate,Shared/Settings/MonitoringSettingsSection}.swift \
+              Scripts/sentry_*.py Tests/MiniToolsTests/Shared/{DeviceMonitoringFile,SentryConfiguration}Tests.swift; }; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Verify synthetic SDK payloads and build both arm64 executables
