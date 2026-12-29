@@ -6,6 +6,7 @@ APP_NAME="miniTools"
 EXECUTABLE_NAME="MiniTools"
 EXECUTABLE_PATH="${1:?Usage: assemble-app.sh <executable-path> [app-path]}"
 HELPER_EXECUTABLE_PATH="${MINITOOLS_POWER_HELPER_PATH:?Set MINITOOLS_POWER_HELPER_PATH.}"
+LAUNCHER_PATH="${MINITOOLS_OMCLI_PATH:?Set MINITOOLS_OMCLI_PATH.}"
 SPARKLE_FRAMEWORK_PATH="${MINITOOLS_SPARKLE_FRAMEWORK_PATH:?Set MINITOOLS_SPARKLE_FRAMEWORK_PATH.}"
 APP_DIR="${2:-"$ROOT/dist/$APP_NAME.app"}"
 CONTENTS_DIR="$APP_DIR/Contents"
@@ -21,6 +22,10 @@ if [[ ! -f "$HELPER_EXECUTABLE_PATH" ]]; then
     echo "Power helper executable not found: $HELPER_EXECUTABLE_PATH" >&2
     exit 1
 fi
+if [[ ! -x "$LAUNCHER_PATH" || ! -f "$LAUNCHER_PATH" || -L "$LAUNCHER_PATH" ]]; then
+    echo "Missing standalone omcli launcher." >&2
+    exit 1
+fi
 if [[ ! -d "$SPARKLE_FRAMEWORK_PATH" ]]; then
     echo "Sparkle framework not found: $SPARKLE_FRAMEWORK_PATH" >&2
     exit 1
@@ -29,11 +34,13 @@ fi
 rm -rf "$APP_DIR"
 mkdir -p \
     "$CONTENTS_DIR/MacOS" \
+    "$CONTENTS_DIR/Helpers" \
     "$CONTENTS_DIR/Frameworks" \
     "$CONTENTS_DIR/Resources" \
     "$CONTENTS_DIR/Library/LaunchDaemons"
 cp "$EXECUTABLE_PATH" "$CONTENTS_DIR/MacOS/$EXECUTABLE_NAME"
 cp "$HELPER_EXECUTABLE_PATH" "$CONTENTS_DIR/MacOS/MiniToolsPowerHelper"
+cp "$LAUNCHER_PATH" "$CONTENTS_DIR/Helpers/omcli"
 ditto "$SPARKLE_FRAMEWORK_PATH" "$CONTENTS_DIR/Frameworks/Sparkle.framework"
 install_name_tool -add_rpath "@executable_path/../Frameworks" \
     "$CONTENTS_DIR/MacOS/$EXECUTABLE_NAME"
@@ -69,10 +76,14 @@ fi
 codesign "${SIGN_ARGUMENTS[@]}" \
     --identifier "com.omzcj.minitools.power-helper" \
     "$CONTENTS_DIR/MacOS/MiniToolsPowerHelper"
+codesign "${SIGN_ARGUMENTS[@]}" \
+    --identifier "com.omzcj.minitools.omcli" \
+    "$CONTENTS_DIR/Helpers/omcli"
 codesign "${SIGN_ARGUMENTS[@]}" --deep \
     "$CONTENTS_DIR/Frameworks/Sparkle.framework"
 codesign "${SIGN_ARGUMENTS[@]}" "$APP_DIR"
 codesign --verify --strict "$CONTENTS_DIR/MacOS/MiniToolsPowerHelper"
+codesign --verify --strict "$CONTENTS_DIR/Helpers/omcli"
 codesign --verify --deep --strict "$CONTENTS_DIR/Frameworks/Sparkle.framework"
 codesign --verify --strict "$APP_DIR"
 

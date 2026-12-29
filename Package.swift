@@ -9,7 +9,8 @@ let package = Package(
     ],
     products: [
         .executable(name: "MiniTools", targets: ["MiniTools"]),
-        .executable(name: "MiniToolsPowerHelper", targets: ["MiniToolsPowerHelper"])
+        .executable(name: "MiniToolsPowerHelper", targets: ["MiniToolsPowerHelper"]),
+        .executable(name: "omcli", targets: ["OmcliLauncher"])
     ],
     dependencies: [
         .package(
@@ -22,6 +23,8 @@ let package = Package(
         )
     ],
     targets: [
+        .systemLibrary(name: "CZlib"),
+        .executableTarget(name: "OmcliLauncher", dependencies: ["CZlib"]),
         .target(
             name: "MiniToolsPowerSupport",
             path: "Sources/MiniToolsPowerSupport",
@@ -56,7 +59,7 @@ let package = Package(
         .testTarget(
             name: "MiniToolsTests",
             dependencies: [
-                "MiniTools", "MiniToolsPowerSupport",
+                "MiniTools", "MiniToolsPowerSupport", "OmcliLauncher",
                 .product(name: "SentrySPM", package: "sentry-cocoa")
             ],
             path: "Tests/MiniToolsTests"

@@ -5,6 +5,20 @@
 
 一个面向个人高频场景的轻量级 macOS 菜单栏效率工具，提供剪贴板历史、编码转换、Safari 窗口切换和窗口管理等能力。
 
+## 安装
+
+Apple Silicon Mac，macOS 26 或更高版本。使用有权写入 `/Applications` 的登录用户执行，无需 Homebrew 或 Xcode。
+
+```bash
+curl -qfsSL --proto '=https' https://raw.githubusercontent.com/oh-my-brew/miniTools/master/install.sh | /bin/bash
+```
+
+安装器下载最新正式版，核对校验和、Developer ID 与 Apple 公证后安装到 `/Applications/miniTools.app`。它不会打开应用、请求系统权限或改写 shell 配置。以后可在菜单中用「检查更新…」更新，或退出应用后重新执行安装命令。
+
+`~/.local/bin/omcli` 指向包内的 Swift 启动器，Sparkle 更新后仍然有效。若 `command -v omcli` 指向其他命令，可在当前终端执行 `export PATH="$HOME/.local/bin:$PATH"`。首次调用 `omcli` 时才下载并校验正式版命令行程序，进度写入标准错误。已缓存的稳定版或 Beta 可离线启动，`omcli update --reset` 后下次调用重新引导。
+
+**从 Homebrew 迁移**。先确认最新正式包已包含启动器。旧 Cask 仍管理应用时，安装器会停下。要迁移，请先退出应用，确认 `brew list --cask minitools` 对应旧安装，自行用 `brew uninstall --cask minitools` 移除 Cask 后再执行上面的安装命令。不要加 `--zap`。原有 omcli 命令和用户缓存可保留。若 `~/.local/bin/omcli` 已有其他文件或链接，请自行检查和移走，脚本不会覆盖它。
+
 ## 当前能力
 
 - 文本识别与转换：URL、Base64、JSON Escape / Unescape、Unix 时间戳
@@ -24,7 +38,7 @@
 
 自动识别只会把可靠候选项放到顶部并默认选中，仍需用户确认，不会自动覆盖原剪贴板。
 
-## 运行与打包
+## 从源码运行与打包
 
 要求 macOS 26 或更高版本、Apple Silicon (M 系列) Mac，以及 Xcode Command Line Tools。
 
@@ -55,7 +69,7 @@ CODE_SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" ./Scripts/build-a
 
 首次改用稳定签名时，需要在“系统设置 → 隐私与安全性 → 辅助功能”中删除旧的 miniTools
 记录，再对 `dist/miniTools.app` 授权一次。后续只要 Apple Development 证书、应用路径和
-Bundle ID 不变，本地调试重建就可以复用同一份授权。Homebrew 安装的 Developer ID 发行版
+Bundle ID 不变，本地调试重建就可以复用同一份授权。正式安装的 Developer ID 发行版
 是另一份应用身份，首次迁移时可能需要单独授权一次。
 
 设置 → 通用集中显示登录启动、辅助功能/输入监控授权与当前版本号；设置 →「编码与工具」配置统一面板唤起快捷键和 JPEG 压缩质量。功能面板名称仍为「编码与转换」。
@@ -127,7 +141,7 @@ DS_Store 管理默认关闭。开启后使用 FSEvents 监听磁盘根目录，�
 
 miniTools 默认关闭 Sentry。“设置 → 通用 → 诊断”显示状态、授权来源、环境和监控版本。只需临时使用时，可以在安全输入框中输入 DSN 并点击“仅本次启用”。输入只在内存中处理，请勿通过剪贴板传递。
 
-要在指定设备上跨启动启用，可由当前用户在 `~/Library/Application Support/com.omzcj.minitools/Monitoring/sentry.conf` 配置单行 `SENTRY_DSN=<该项目的 DSN>`。`Monitoring` 目录权限须为 `0700`，文件为 `0600`，均归当前用户所有，不能使用链接或额外 ACL。文件在本机以明文保存，请勿同步或提交。Finder 启动、Sparkle 更新和 Homebrew 安装后均在下次启动时读取。配置无效时保持关闭。
+要在指定设备上跨启动启用，可由当前用户在 `~/Library/Application Support/com.omzcj.minitools/Monitoring/sentry.conf` 配置单行 `SENTRY_DSN=<该项目的 DSN>`。`Monitoring` 目录权限须为 `0700`，文件为 `0600`，均归当前用户所有，不能使用链接或额外 ACL。文件在本机以明文保存，请勿同步或提交。Finder 启动、Sparkle 更新和脚本安装后均在下次启动时读取。配置无效时保持关闭。
 
 点击“在此设备上停用”并确认，会立即停止监控，并以单行 `disabled` 替换设备文件。也可在应用退出后直接下发这一行。重新启用需要明确替换该文件并重启。删除文件后恢复默认行为，允许仅本次输入或由受信任的启动进程提供 `SENTRY_DSN`，应用读取后移除该变量。`SENTRY_DISABLED=1` 优先禁止本次启用。默认环境是 `production`，Beta 验证时由启动进程指定 `SENTRY_ENVIRONMENT=staging`。两个渠道使用相同的应用包。
 
@@ -144,7 +158,7 @@ miniTools 默认关闭 Sentry。“设置 → 通用 → 诊断”显示状态�
 发行候选仍在准确提交上独立测试，通过全部门禁才提升正式版。
 自动化不会启动应用或操作真实系统状态，真实交互与权限是否验收需单独说明。
 
-## 发行与 Homebrew
+## 发行与更新
 
 设置、更新提示和发行包统一显示 `yyMMdd.x`，例如 `261229.1`。前六位是上海日期，末尾是 miniTools 从 1 起跨日递增的构建序号。旧版可直接换新，无需安装过渡版。
 
@@ -155,7 +169,7 @@ Beta可安装后即可体验；必需检查通过后自动将同一ZIP提升为�
 维护者可以为同仓、已就绪的开发 PR 添加 `release` 标签。授权只适用于加标签时的提交，推送新提交后需重新加标签。构建脚本、依赖或工作流的修改应先审核合入 `master`，再从主线按准确 SHA 派发。
 
 “检查 Beta 更新…”体验候选，“检查更新…”读取稳定Release；两个通道都不后台自动检查。
-Tap独立定时发现稳定版本。签名、候选身份和失败恢复见 [DISTRIBUTION.md](DISTRIBUTION.md)。
+签名、候选身份和失败恢复见 [DISTRIBUTION.md](DISTRIBUTION.md)。
 
 ## 代码结构
 

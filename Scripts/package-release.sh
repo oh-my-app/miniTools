@@ -24,6 +24,7 @@ APP_OUTPUT_PATH="$APP_DIR" \
 codesign --verify --deep --strict --verbose=2 "$APP_DIR"
 codesign --verify --strict --verbose=2 \
     "$APP_DIR/Contents/MacOS/MiniToolsPowerHelper"
+codesign --verify --strict --verbose=2 "$APP_DIR/Contents/Helpers/omcli"
 
 rm -f "$ARCHIVE_PATH" "$CHECKSUM_PATH"
 ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ARCHIVE_PATH"

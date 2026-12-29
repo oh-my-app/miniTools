@@ -138,7 +138,8 @@ class ReleaseGateTests(unittest.TestCase):
         probe = pr["steps"][4]["run"]
         self.assertEqual([s for s in probe.splitlines() if "swift build" in s],
                          [s for s in probe.splitlines() if "--show-bin-path" in s])
-        self.assertIn("MiniTools MiniToolsPowerHelper", probe)
+        self.assertIn("MiniTools MiniToolsPowerHelper omcli", probe)
+        self.assertIn('Tests/Launcher/check_exec.py "$archive/Helpers/omcli"', probe)
 
     def test_only_scheduled_and_manual_runs_trace_swift_and_candidates_always_test(self):
         codeql = workflow("codeql")

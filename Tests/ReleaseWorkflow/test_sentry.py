@@ -38,16 +38,19 @@ class SentryReleaseTests(unittest.TestCase):
                         CFBundleVersion="20261229.1.93")
             with zipfile.ZipFile(archive, "w") as package:
                 package.writestr("miniTools.app/Contents/Info.plist", plistlib.dumps(info))
-                for name in sentry_symbols.NAMES:
-                    package.writestr(f"miniTools.app/Contents/MacOS/{name}", name)
+                for path in ("MacOS/MiniTools", "MacOS/MiniToolsPowerHelper", "Helpers/omcli"):
+                    package.writestr(f"miniTools.app/Contents/{path}", path)
             with self.assertRaisesRegex(ValueError, "version"):
                 sentry_symbols.verify_zip(archive, root, "261229.2", "93")
             with self.assertRaisesRegex(ValueError, "build"):
                 sentry_symbols.verify_zip(archive, root, "261229.1", "94")
             with patch.object(sentry_symbols.subprocess, "check_output", return_value="sectname __debug_info\n"):
-                with patch.object(sentry_symbols, "debug_id", side_effect=["a", "a", "b", "b"]):
+                with patch.object(sentry_symbols, "debug_id", side_effect=["a", "a", "b", "b", "c", "c"]):
                     ids = sentry_symbols.verify_zip(archive, root, "261229.1", "93")
-                    self.assertEqual(ids, {"MiniTools": "a", "MiniToolsPowerHelper": "b"})
+                    self.assertEqual(ids, {"MiniTools": "a", "MiniToolsPowerHelper": "b", "omcli": "c"})
+                with patch.object(sentry_symbols, "debug_id", side_effect=["a", "a", "b", "b", "c", "a"]):
+                    with self.assertRaisesRegex(ValueError, "omcli dSYM mismatch"):
+                        sentry_symbols.verify_zip(archive, root, "261229.1", "93")
                 with patch.object(sentry_symbols, "debug_id", side_effect=["a", "a", "b", "a"]):
                     with self.assertRaisesRegex(ValueError, "PowerHelper dSYM mismatch"):
                         sentry_symbols.verify_zip(archive, root, "261229.1", "93")

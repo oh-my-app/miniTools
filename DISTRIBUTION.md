@@ -20,7 +20,7 @@ gh workflow run beta.yml --ref master --field source_ref=<40位准确源码SHA>
 - `release-state` 分支保留最新候选与版本预留。准备候选、移动 Beta feed、正式提升共用 publication concurrency；构建/测试不持有发布锁。发布前核对候选身份及开发 PR 最新 head，已取代候选不得写 feed 或正式版。
 - 自动测试报告到准确候选 SHA，保留原有严格分支保护。CI 成功后以 squash 合入候选 PR，要求合入 tree 与已测试候选 tree 完全一致；有冲突或并发基线变化时停止，不绕过保护，不把不同源码当作同一候选。
 - `CANDIDATE_SKIP_PR_CI=1` 仅让协调器为自动候选的版本提交添加 `[skip ci]`，避免 bot PR 再产生待批准的 CI 和 CodeQL。普通 PR 不按来源分支名跳过测试。候选测试在只读 macOS 作业中核对准确 SHA 和 tree，Actions/Ruby CodeQL 关联候选 ref/SHA。独立 Linux `report` 不 checkout，只依据 `needs.test.result` 及准备阶段元数据核对候选 PR，再回读 `Build and test` 的 SHA、状态 ID、结果和本次 run 链接。失败、取消、回执不一致均禁止提升。
-- 打包 checkout 保持触发时的 `github.sha`。受信 `Scripts/stage_release_inputs.py` 仅载入允许的变更和只改预留短版本的 plist，拒绝链接及模式变化，要求 Git index 和工作区匹配候选 tree。加载签名凭据前安装锁定依赖并编译一次，不恢复共享构建缓存。Fastlane 再核对 tree，直接签署这两份编译产物，不执行候选脚本、测试或程序。Beta 只下载此次打包作业返回的不可变制品 ID。ID 缺失或无效时停止。
+- 打包 checkout 保持触发时的 `github.sha`。受信 `Scripts/stage_release_inputs.py` 仅载入允许的变更和只改预留短版本的 plist，拒绝链接及模式变化，要求 Git index 和工作区匹配候选 tree。加载签名凭据前安装锁定依赖并编译一次，不恢复共享构建缓存。Fastlane 再核对 tree，直接签署三份编译产物，不执行候选脚本、测试或程序。Beta 只下载此次打包作业返回的不可变制品 ID。ID 缺失或无效时停止。
 - 正式版从 GitHub 下载 Beta 原制品，验证 manifest 和 SHA，然后发布相同字节；不重新构建、签名或公证。正式标签指向同 tree 的合入 commit，manifest 保留 source/candidate 身份。
 - 不要求 Git 标签签名，不为此维护额外密钥；正式标签仍不可覆盖，指向受保护合入且 tree 与候选一致的 commit。应用签名、公证及更新签名不受此简化影响。
 - 不再需要发布 subagent、`release-approved` 标签、人工复制候选 SHA 批准或单独 Promote 派发。失败任务可从同一 Actions run 重跑；新源码使用新请求。产品 Release 完成不等待 Tap，不升级设备，不发送飞书通知。
@@ -35,7 +35,7 @@ gh workflow run beta.yml --ref master --field source_ref=<40位准确源码SHA>
 
 ## 签名、公证与发布资产
 
-`fast_beta` lane 复用只读 Fastlane Match 和固定版本 apple-ci，先构建 arm64 主应用及 helper、
+`fast_beta` lane 复用只读 Fastlane Match 和固定版本 apple-ci，先构建 arm64 主应用、PowerHelper 和 omcli 启动器、
 使用 Developer ID 签名，再执行 Apple 公证、staple、Gatekeeper 检查；质量测试单独并行。窗口调整修复复用既有检查入口，以内存伪读写作回归；不安装目标应用或增加 GUI 验证任务，发行自动化通过不代表真实窗口交互已验收。定向窗口兼容版本沿用同一流程；测试覆盖异步请求互相覆盖、屏幕截断、最小尺寸贴边、动画状态恢复及取消，均用内存/虚拟时间。实际流畅度、贴边和临时AX动画属性的支持情况仍需用户反馈，诊断快照不作为交互验收。
 跨屏比例设置复用现有候选检查，纯内存回归覆盖上下半屏/角落、负坐标屏幕、往返舍入、尺寸约束贴边、默认与持久化、诊断序列化；不增加 CI 任务或 GUI 测试。用户需在设置中主动开启并体验，自动化通过不代表真实跨屏已验收。
 兼容应用名单的设置持久化、空名单/移除默认项、精确匹配、重复/无效标识、元信息解析与动作快照通过隔离回归验证；不启动应用或系统选择器，不增加 CI 任务。用户添加备忘录后的真实窗口效果仍需体验验收。
@@ -67,16 +67,16 @@ CI 不注入运行时 DSN，app、Info.plist 和 PowerHelper 不含凭据。默�
 这些记录只反映主程序生命周期。另在 Sentry 核对目标版本的会话，不要用日志代替接收证据。
 
 1. 涉及诊断实现和 SwiftPM 依赖的源码 PR 在 `macos-26` 上运行一次 arm64 Release 配置的 `swift test`。
-   `Scripts/sentry_probe.py` 使用相同参数和 `--skip-build`，测试归档复用这一构建的主程序和 helper。
+   `Scripts/sentry_probe.py` 使用相同参数和 `--skip-build`，测试归档复用这一构建的主程序、PowerHelper 和 omcli 启动器。
    真实 Cocoa SDK 仅向本机回环地址发送合成数据。保留一天的 `sdk-probe-<源码 SHA>` 包含
-   脱敏收据及未签名测试构建的两个 dSYM。真实 smoke 仅转发核验过的 staging 合成数据，
+   脱敏收据及未签名测试构建的三个 dSYM。真实 smoke 仅转发核验过的 staging 合成数据，
    复核 `sentry_test=true`、CI 版本、Issue、会话与计时。测试符号与正式符号分开核验。
 2. `beta.yml` 的打包和 Sentry 回写使用本页「自动发行」中固定的同一版 brew-ci。
    只读测试核对 checkout SHA，独立写状态作业复核候选 PR head 并回读同一提交的 `Build and test`。
-   公证完成后 `Scripts/sentry_symbols.py` 校验 ZIP 版本、主程序和 PowerHelper 的 arm64 UUID、
+   公证完成后 `Scripts/sentry_symbols.py` 校验 ZIP 版本、主程序、PowerHelper 和 omcli 启动器的 arm64 UUID、
    对应 dSYM 的 DWARF 信息。符号及 `debug-ids.json` 在独立 Artifact 保留七天，不随 ZIP 发布。
    配置 Actions Secret `SENTRY_AUTH_TOKEN` 后，校验 Darwin arm64 Sentry CLI 4.9.0 的 SHA-256，
-   只上传匹配的两个 UUID 到 `assassinor/minitools` 并等待处理完成。
+   只上传匹配的三个 UUID 到 `assassinor/minitools` 并等待处理完成。
 3. 在同一发布锁内，`fast_release.py beta` 成功后才调用共享 `scripts/sentry_release.py staging`。
    同一 ZIP 经质量门禁并由 `fast_release.py promote` 提升后才调用 `production`。两次共用
    `com.omzcj.minitools@<yyMMdd.x>`。核对 `oh-my-brew/miniTools` 仓库、
@@ -95,25 +95,17 @@ CI 不注入运行时 DSN，app、Info.plist 和 PowerHelper 不含凭据。默�
 指向不可变候选 Release，稳定 appcast 指向正式 Release；更新包和 feed 都必须通过嵌入
 应用的 EdDSA 公钥验证。
 
-GitHub `Latest` 和 Homebrew 只观察正式 Release。所有候选和滚动 `beta` Release 必须保持
-`prerelease=true`；不得把 beta 标为 Latest，也不得让 Homebrew Tap 处理 beta 标签。
+GitHub `Latest` 只指向正式版。所有候选和滚动 `beta` Release 必须保持 `prerelease=true`。
 
-## Homebrew Tap
+## 独立安装与旧 Cask 迁移
 
-`oh-my-brew/homebrew-tap` 中的 `minitools` Cask 固定下载对应版本的 GitHub Release。
-Tap 的定时 Autobump 工作流发现新版本后，会自动创建更新 Cask 版本和 SHA-256 的 PR。
-产品 Release 不触发该工作流，也不等待 Tap PR 或三机安装；这些由独立的 Homebrew
-维护流程处理。
+唯一公开脚本为 `https://raw.githubusercontent.com/oh-my-brew/miniTools/master/install.sh`。使用者命令和旧 Cask 的手动迁移见 [README](README.md#安装)。本次新增打包和工作流输入，需先审核合入主线，授权后从准确主线 SHA 发起发行。在首个包含启动器的正式版发布前，脚本遇到旧 ZIP 会停止，保留已有安装。
 
-用户可执行：
+`install.sh` 只接受本仓 Latest 的正式标签和对应资产。它比对 manifest、文件名、SHA-256，限制 ZIP 成员、大小与 Sparkle 链接。仅在临时目录中还原文件，核对版本、应用及两项嵌套程序的签名身份、arm64 和 Gatekeeper 公证结果。安装使用同卷暂存、排他锁及失败回滚。无法安全还原时保留备份并打印位置。脚本不执行下载的程序，不调用 Homebrew。已有命令、其他链接、非官方应用和 Cask 管理的应用不自动覆盖。
 
-```bash
-brew install --cask oh-my-brew/tap/minitools
-```
+正式 ZIP 包含 `Contents/Helpers/omcli`，独立代码签名标识为 `com.omzcj.minitools.omcli`。先签两项嵌套程序再签整个应用。`Scripts/notarize-release.sh` 对 staple 后重新生成的最终 ZIP 运行 `bash install.sh --verify-archive <zip> <版本>`，只解包验签，不安装或启动。第三份 `omcli.dSYM` 与另两份一起按实际 ZIP 的 UUID 核对和上传。Beta 和正式版使用同一 ZIP。
 
-合盖运行的 LaunchDaemon 通过 `SMAppService` 从应用包内注册。Cask 必须把应用安装到
-`/Applications`，不能把 helper 单独复制到系统目录；升级时保持 Bundle ID、Team ID、helper
-label 和签名身份不变，才能复用已有后台项目批准。
+合盖运行的 LaunchDaemon 通过 `SMAppService` 从 `/Applications/miniTools.app` 注册。升级保持 Bundle ID、Team ID、helper label 和签名身份，不能把 helper 单独复制到系统目录。
 
 ## Gatekeeper
 

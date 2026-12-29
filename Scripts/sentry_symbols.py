@@ -1,4 +1,4 @@
-"""Match both arm64 images to their dSYMs and upload only those debug IDs."""
+"""Match packaged arm64 images to their dSYMs and upload only those debug IDs."""
 import argparse
 import hashlib
 import json
@@ -13,7 +13,8 @@ import zipfile
 
 from Scripts.release_version import build_version, public_version
 
-NAMES = ("MiniTools", "MiniToolsPowerHelper")
+IMAGES = {"MiniTools": "MacOS/MiniTools", "MiniToolsPowerHelper": "MacOS/MiniToolsPowerHelper",
+          "omcli": "Helpers/omcli"}
 PROJECT = "assassinor/minitools"
 CLI_VERSION = "4.9.0"
 CLI_SHA256 = "41dc490a0a3334d8d65c3da723f0810938b860d0ea71b5b50232e48ca9c01248"
@@ -33,7 +34,7 @@ def debug_id(path):
 
 def verify_images(binaries, symbols):
     identities = {}
-    for name in NAMES:
+    for name in IMAGES:
         dwarf = symbols / f"{name}.dSYM/Contents/Resources/DWARF/{name}"
         image = debug_id(binaries / name)
         require(image == debug_id(dwarf), f"{name} dSYM mismatch")
@@ -56,8 +57,8 @@ def verify_zip(archive, symbols, version, run_number):
                 info["CFBundleVersion"] == build_version(version, run_number), "Unexpected app version or build")
         require(not any(key.lower().startswith("sentry") for key in info), "Bundled Sentry settings")
         require(not any(".dSYM/" in name for name in entries), "Bundled debug symbols")
-        for name in NAMES:
-            (Path(directory) / name).write_bytes(package.read(root + "MacOS/" + name))
+        for name, path in IMAGES.items():
+            (Path(directory) / name).write_bytes(package.read(root + path))
         return verify_images(Path(directory), symbols)
 
 
@@ -74,7 +75,7 @@ def upload(symbols, identities, token):
         require(hashlib.sha256(tool.read_bytes()).hexdigest() == CLI_SHA256, "Unexpected Sentry CLI")
         tool.chmod(0o700)
         args = [tool, "debug-file", "upload", PROJECT]
-        for name in NAMES:
+        for name in IMAGES:
             args += [str((symbols / (name + ".dSYM")).resolve())]
         for image in identities.values():
             args += ["--id", image]
@@ -82,7 +83,7 @@ def upload(symbols, identities, token):
         result = subprocess.run(args + ["--type", "dsym", "--require-all", "--wait"],
                                 cwd=directory, env=env, capture_output=True, timeout=420)
         require(result.returncode == 0, f"Sentry debug file upload failed ({result.returncode})")
-        print("Sentry processed both debug IDs")
+        print(f"Sentry processed {len(identities)} debug IDs")
 
 
 def main():

@@ -59,6 +59,7 @@ ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ARCHIVE_PATH"
 )
 
 SHA256="$(awk '{ print $1 }' "$CHECKSUM_PATH")"
+bash "$ROOT/install.sh" --verify-archive "$ARCHIVE_PATH" "$VERSION"
 
 echo "Notarized release archive: $ARCHIVE_PATH"
 echo "SHA-256: $SHA256"

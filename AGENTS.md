@@ -38,14 +38,14 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 
 `Scripts/package-release.sh` 只接受 Developer ID Application 身份，并生成启用 Hardened Runtime 和安全时间戳的通用发行包；`Scripts/notarize-release.sh` 负责上传 Apple 公证、staple ticket、验证 Gatekeeper 并重新生成最终 ZIP 和 SHA-256。不要把本地 Apple Development 签名用于公开发行，也不要让发行流程回退到 ad-hoc。
 
-项目仅支持 Apple Silicon，主应用和合盖运行 helper 只生成 arm64 二进制，不再构建 x86_64。先签署 helper，再签署外层应用。正式 helper 仅由 `/Applications/miniTools.app` 管理；`dist/miniTools.app` 不得注册或查询正式后台服务。
+项目仅支持 Apple Silicon，主应用、合盖运行 helper 和独立 omcli 启动器只生成 arm64 二进制，不再构建 x86_64。先签署 helper 和启动器，再签署外层应用。正式 helper 仅由 `/Applications/miniTools.app` 管理；`dist/miniTools.app` 不得注册或查询正式后台服务。
 
 ## 自动化验证（GitHub Actions）
 
 常规开发和发行会话不在本地执行 `swift test`、`swift build` 或 macOS 平台校验；不要求开发机安装 Swift/Xcode，也不借助其他设备绕行测试。自动化检查统一在 GitHub CI / Actions 的 macOS runner 上执行，不能因为本机缺少工具链跳过远端质量门禁。
 
 - `.github/workflows/ci.yml` 保留每个 PR 的 `Build and test`。用基线策略核对合并提交双亲和完整差异，只有 `Scripts/ci_scope.py` 明列的可移植改动允许仅跑 Linux。策略缺失或证据不足时回退 macOS，不能根据 PR 名称、标签、分支或上传的制品跳过检查。
-- `Scripts/ci-check.sh portable` 在 Linux 做 diff、plist、脚本和发行回归。`platform` 做原生工具链和 plist 检查。普通源码运行 `swift test`，诊断和依赖改动用 `probe` 一次 arm64 Release 测试构建完成全套测试、SDK 回环和两份测试符号校验。测试产物不得用于签名发行。
+- `Scripts/ci-check.sh portable` 在 Linux 做 diff、plist、脚本和发行回归。`platform` 做原生工具链和 plist 检查。普通源码运行 `swift test`，诊断和依赖改动用 `probe` 一次 arm64 Release 测试构建完成全套测试、SDK 回环和三份测试符号校验。测试产物不得用于签名发行。
 - `ci.yml` 的主线推送仅复用可证实同树、同仓、同基线的成功 PR macOS 测试。策略变更、检查步骤不全或证据缺失须实际测试。`codeql.yml` 日常保留 Linux Actions/Ruby，Swift CodeQL 只在每周和手动执行，每次完整扫描。
 - `.github/workflows/beta.yml` 在准确候选 SHA 上无参数运行 `Scripts/ci-check.sh`，独立执行完整测试，与签名打包并行。测试或安全检查失败不得提升正式版。
 - UI、快捷键、AX、鼠标监听变更需补充可隔离单元测试；测试不得启动应用、操作真实剪贴板、Safari、系统设置或发送真实输入。窗口调整通过内存矩形和伪读写验证，不安装第三方应用、不增加 GUI 自动化、CI job 或矩阵；真实流畅度与到位情况由用户体验反馈。
@@ -55,6 +55,8 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 开发与发行会话默认不做本机功能测试。交付时明确区分远端自动化结果与运行时未验证项，不能把编译或单元测试通过描述成“功能已验证”。本地功能调试仅按用户明确要求执行，仍须遵守上文稳定路径和签名约束。
 
 ## 发行边界
+
+- 公开入口为仓库根 `install.sh`。只使用系统工具验证本仓最新正式包。现有 Cask、未知应用或命令、冲突链接不得自动删除。保持 `/Applications/miniTools.app/Contents/Helpers/omcli` 与用户命令链接稳定。安装与 GUI 均不得引导下载 Go 程序。仅直接执行启动器时复用受控的用户缓存或下载已核验的 omcli 稳定版。测试只用临时根、合成包和替身命令。正式发行须用安装脚本只读复验公证后的实际 ZIP。
 
 - brew-ci 使用 `VERSION_SCHEME=compact` 按上海日期分配 `yyMMdd.x`，序号跨日递增。用两段版本命名公开制品、标签、应用展示和 Sentry release。Apple 短版本补 `.0`，Sparkle 内部版本为 `20${version}.${GITHUB_RUN_NUMBER}`。更新源调整展示后都要重新签名并验签。不可把源码 plist 用作编号计数器。
 
@@ -106,4 +108,4 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 - 用户可见行为、默认值、权限或发行方式发生变化时，同步更新 README、DISTRIBUTION 和本文件中对应部分。
 - Sentry Cocoa 使用 SwiftPM 的 `SentrySPM`，默认关闭。仅主程序允许用户在指定设备明确配置 `~/Library/Application Support/com.omzcj.minitools/Monitoring/sentry.conf`，属主、权限、链接、ACL 和格式必须严格验证。应用只能写 `disabled`，正常退出不可改变持久授权。文件不存在时保留 `SENTRY_DSN` 启动注入（读取后移除）和“通用 → 诊断”仅本次安全输入。无效文件或停用标记禁止回退。`SENTRY_DISABLED=1` 优先。环境与 release 只允许进程环境覆盖。DSN 禁止写入 Info.plist、app、偏好、钥匙串、全局环境、日志、回复、CI 或仓库，不传给 helper。文件测试只用临时目录及合成值。
 - 只允许固定错误码与脱敏崩溃，错误采样 100%，四项固定操作的耗时采样 5%。不得上传剪贴板、用户输入、应用标识、路径、请求、环境变量、参数或任意上下文。仅在 staging 验证 `sentry_test=true` 的合成事件。CI 用回环接收器和临时缓存，不发送真实事件。真实验证须单独核对项目、源码 SHA、Issue 和告警隔离。
-- 发行须核对最终 ZIP 中 app/helper 与独立 dSYM 的 arm64 UUID。配置 `SENTRY_AUTH_TOKEN` 时通过固定 CLI 上传到 `assassinor/minitools`。用固定 brew-ci 脚本在 Beta 成功后记录 staging、同一 ZIP 正式提升后记录 production，见 `DISTRIBUTION.md`。CI 回环、符号上传与 deploy 不能代替桌面运行时验收。
+- 发行须核对最终 ZIP 中主程序、PowerHelper 和 omcli 启动器与独立 dSYM 的 arm64 UUID。配置 `SENTRY_AUTH_TOKEN` 时通过固定 CLI 上传到 `assassinor/minitools`。用固定 brew-ci 脚本在 Beta 成功后记录 staging、同一 ZIP 正式提升后记录 production，见 `DISTRIBUTION.md`。CI 回环、符号上传与 deploy 不能代替桌面运行时验收。
