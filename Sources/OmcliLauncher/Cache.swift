@@ -39,6 +39,30 @@ struct LauncherCache {
         return executable
     }
 
+    // Only replace a damaged release we recognize. Never discard a directory
+    // containing unrelated files, extra executables, hard links or symlinks.
+    private func replaceable(_ path: String, version: String) -> Bool {
+        let manager = FileManager.default
+        guard node(path, directory: true) != nil, node(path + "/bin", directory: true) != nil,
+              matches(path + "/VERSION", version),
+              let entries = try? manager.contentsOfDirectory(atPath: path),
+              let binaries = try? manager.contentsOfDirectory(atPath: path + "/bin"),
+              binaries.allSatisfy({ $0 == "omcli" && node(path + "/bin/omcli") != nil })
+        else { return false }
+        let allowed = ReleaseArchive.documents + ["VERSION", ".release-tag"]
+        return entries.allSatisfy { $0 == "bin" || (allowed.contains($0) && node(path + "/" + $0) != nil) }
+    }
+
+    private func currentLink() throws -> String? {
+        var info = stat()
+        if lstat(current, &info) != 0, errno == ENOENT { return nil }
+        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFLNK), info.st_uid == getuid(),
+              let link = try? FileManager.default.destinationOfSymbolicLink(atPath: current),
+              link.hasPrefix("releases/"), Release(String(link.dropFirst("releases/".count))) != nil
+        else { throw LauncherError.cache }
+        return link
+    }
+
     func resolve(download: () throws -> (Release, Data) = ReleaseDownload().stable,
                  verify: (String, String) throws -> Void = verifyExecutable) throws -> String {
         guard home.hasPrefix("/"), home != "/" else { throw LauncherError.cache }
@@ -56,6 +80,7 @@ struct LauncherCache {
         guard fstat(lock, &info) == 0, safe(info, directory: false), flock(lock, LOCK_EX) == 0
         else { throw LauncherError.cache }
         if let hit = cached() { return hit }
+        let original = try currentLink()
 
         diagnostic("Preparing omcli from the latest stable release...")
         let (release, archive) = try download()
@@ -82,19 +107,27 @@ struct LauncherCache {
         let relative = "releases/" + release.id
         let target = root + "/" + relative
         let next = temp + "/current"
-        guard (lstat(current, &info) == 0 ? info.st_mode & mode_t(S_IFMT) == mode_t(S_IFLNK) : errno == ENOENT),
-              symlink(relative, next) == 0 else { throw LauncherError.cache }
+        guard try currentLink() == original, symlink(relative, next) == 0 else { throw LauncherError.cache }
         let replacing = lstat(target, &info) == 0
-        guard replacing ? safe(info, directory: true) : errno == ENOENT else { throw LauncherError.cache }
+        guard replacing ? replaceable(target, version: release.version) : errno == ENOENT else { throw LauncherError.cache }
         // An incomplete same-version install stays in stage until activation succeeds.
         let flags = UInt32(replacing ? RENAME_SWAP : RENAME_EXCL)
         guard renamex_np(stage, target, flags) == 0 else { throw LauncherError.cache }
-        guard rename(next, current) == 0 else {
-            if renamex_np(target, stage, flags) != 0 {
-                // Keep the displaced directory recoverable if a concurrent reset raced rollback.
-                keepRecovery = replacing
+        do {
+            guard !replacing || replaceable(stage, version: release.version),
+                  try currentLink() == original else { throw LauncherError.cache }
+            if original != relative {
+                let action = UInt32(original == nil ? RENAME_EXCL : RENAME_SWAP)
+                guard renamex_np(next, current, action) == 0 else { throw LauncherError.cache }
+                if let original, (try? FileManager.default.destinationOfSymbolicLink(atPath: next)) != original {
+                    keepRecovery = renamex_np(next, current, action) != 0
+                    throw LauncherError.cache
+                }
             }
-            throw LauncherError.cache
+        } catch {
+            // If a concurrent reset prevents rollback, retain any displaced data.
+            if renamex_np(target, stage, flags) != 0 { keepRecovery = true }
+            throw error
         }
         return target + "/bin/omcli"
     }

@@ -21,8 +21,12 @@ request() {
     curl -q --fail --proto '=https' --globoff --connect-timeout 10 --max-time 120 \
         --retry 2 --max-filesize "$limit" --dump-header "$work/headers" -o "$output" "$@" "$url" || return 1
     awk '
-        /^HTTP\// { status=$2; count=0; location="" }
-        tolower($1)=="location:" { sub(/\r$/, ""); if (NF!=2) exit 1; location=$2; count++ }
+        { sub(/\r$/, "") }
+        /^HTTP\// {
+            if ($2 !~ /^[0-9][0-9][0-9]$/) exit 1
+            status=$2; count=0; location=""
+        }
+        tolower($1)=="location:" { if (NF!=2) exit 1; location=$2; count++ }
         END {
             if (status==200 && !count) print "ok"
             else if (status==302 && count==1) print location
@@ -151,29 +155,40 @@ check_link() {
     fi
 }
 
+cask_managed() {
+    [[ -d /opt/homebrew/Caskroom/minitools || -d /usr/local/Caskroom/minitools ]]
+}
+
 install_app() {
-    local directory mode
+    local directory mode previous
     for directory in "$HOME/.local" "$HOME/.local/bin"; do
         if ! present "$directory"; then mkdir -m 755 "$directory"; fi
         [[ -d "$directory" && ! -L "$directory" && -O "$directory" ]] || fail 'Unsafe user command directory.'
         mode=$(stat -f '%Lp' "$directory")
         (( (8#$mode & 022) == 0 )) || fail 'User command directory is writable by others.'
     done
+    incoming=
     mkdir "$install_lock" || fail 'Another installation is in progress. Check /Applications before retrying.'
     locked=1
     check_link
     incoming=$(stat -f '%d:%i' "$work/miniTools.app")
-    if present "$app"; then
-        verify_app "$app"
-        if [[ -d /opt/homebrew/Caskroom/minitools || -d /usr/local/Caskroom/minitools ]]; then
-            fail 'Homebrew manages this installation. Migrate the Cask manually before retrying. Nothing was uninstalled.'
-        fi
-        mv "$app" "$work/previous.app"
+    if cask_managed; then
+        fail 'Homebrew manages this installation. Migrate the Cask manually before retrying. Nothing was uninstalled.'
     fi
-    mv "$work/miniTools.app" "$app"
+    if present "$app"; then
+        previous=$(stat -f '%d:%i' "$app")
+        verify_app "$app"
+        mkdir "$work/previous"
+        mv "$app" "$work/previous/"
+        [[ $(stat -f '%d:%i' "$work/previous/miniTools.app") == "$previous" ]] || fail 'Existing installation changed.'
+    fi
+    # Move into the parent with no-clobber. Never nest inside a destination
+    # created by another installer or Sparkle after the preflight.
+    mv -n "$work/miniTools.app" "${app%/*}/"
     [[ $(stat -f '%d:%i' "$app") == "$incoming" ]] || fail 'Application changed during installation.'
-    if ! present "$link"; then ln -sn "$launcher" "$link"; fi
+    if ! present "$link"; then ln -s "$launcher" "${link%/*}/"; fi
     check_link
+    [[ -x "$link" ]] || fail 'Launcher link unavailable.'
     committed=1
 }
 
@@ -186,12 +201,14 @@ cleanup() {
             if [[ -n ${incoming:-} && -d "$app" && ! -L "$app" && $(stat -f '%d:%i' "$app") == "$incoming" ]]; then
                 mv "$app" "$work/failed.app"
             fi
-            if [[ -d "$work/previous.app" ]] && ! present "$app"; then mv "$work/previous.app" "$app"; fi
+            if present "$work/previous/miniTools.app" && ! present "$app"; then
+                mv -n "$work/previous/miniTools.app" "${app%/*}/"
+            fi
         fi
         rmdir "$install_lock"
     fi
-    if [[ $committed == 0 && -d "$work/previous.app" ]]; then
-        printf 'Previous installation preserved at %s/previous.app\n' "$work" >&2
+    if [[ $committed == 0 ]] && present "$work/previous/miniTools.app"; then
+        printf 'Previous installation preserved at %s/previous/miniTools.app\n' "$work" >&2
         exit 1
     fi
     rm -rf "$work"

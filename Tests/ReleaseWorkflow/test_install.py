@@ -41,7 +41,7 @@ curl() {
     done
     case "$url" in
         "$releases/latest")
-            printf 'HTTP/2 302\r\nlocation: %s/tag/v%s\r\n\r\n' "$releases" "${LATEST:-261229.2}" > "$headers" ;;
+            printf 'HTTP/2 %s\r\nlocation: %s/tag/v%s\r\n\r\n' "${STATUS:-302}" "$releases" "${LATEST:-261229.2}" > "$headers" ;;
         "$releases/download/v261229.2/"*)
             printf 'HTTP/2 302\r\nlocation: %sdef-12?file=%s\r\n\r\n' "${REDIRECT:-$assets}" "${url##*/}" > "$headers" ;;
         "$assets"*)
@@ -59,13 +59,21 @@ codesign() {
     [[ ${REJECT:-} != signature ]]
 }
 spctl() { echo "source=${VERDICT:-Notarized Developer ID}" >&2; }
+cask_managed() { [[ ${REJECT:-} == cask ]]; }
 if [[ $(uname -s) != Darwin ]]; then
     stat() { if [[ "$2" == '%Lp' ]]; then command stat -c '%a' "$3"; else command stat -c '%d:%i' "$3"; fi; }
     plist() { python3 -c 'import sys,plistlib,json;p=open(sys.argv[1],"rb").read();print((json.loads(p) if p.startswith(b"{") else plistlib.loads(p))[sys.argv[2]])' "$@"; }
 fi
 ln() {
-    if [[ ${REJECT:-} == link && $1 == -sn ]]; then return 1; fi
+    if [[ ${REJECT:-} == link && $2 == "$launcher" ]]; then return 1; fi
     command ln "$@"
+}
+mv() {
+    if [[ ${REJECT:-} == race && $1 == -n && $2 == "$work/miniTools.app" ]]; then
+        mkdir "$app"
+        printf 'concurrent' > "$app/keep"
+    fi
+    command mv "$@"
 }
 download
 unpack "$archive" "$work"
@@ -142,9 +150,11 @@ class InstallerTests(unittest.TestCase):
         self.install(True)
         saved = self.app.stat().st_ino
         self.install(LATEST='261229.2-beta.1')
+        self.install(STATUS='0302')
         self.install(REDIRECT='https://example.invalid/')
         self.install(VERDICT='Developer ID')
         self.install(REJECT='signature')
+        self.assertIn('Homebrew manages', self.install(REJECT='cask'))
         self.fixture(launcher=False)
         self.assertIn('does not include', self.install())
         self.payload.write_bytes(b'corrupt')
@@ -162,6 +172,11 @@ class InstallerTests(unittest.TestCase):
                 self.assertFalse(self.app.exists())
 
     def test_failed_link_rolls_back_and_unsafe_destination_is_ignored(self):
+        self.install(REJECT='race')
+        self.assertEqual((self.app / 'keep').read_text(), 'concurrent')
+        self.assertEqual(list(self.app.iterdir()), [self.app / 'keep'])
+        (self.app / 'keep').unlink()
+        self.app.rmdir()
         self.install(True)
         self.link.unlink()
         previous = self.app.stat().st_ino
