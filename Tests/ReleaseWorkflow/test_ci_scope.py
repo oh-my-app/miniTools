@@ -14,7 +14,8 @@ class ChangeScopeTests(unittest.TestCase):
         for path in ("Sources/MiniTools/Foo.swift", "Tests/MiniToolsTests/Test.swift", "Support/Info.plist",
                      ".github/workflows/codeql.yml", "Scripts/ci_scope.py", "unknown", "docs/a.md\nx.swift"):
             self.assertEqual(policy.scope(portable | {path}), "swift")
-        for path in ("Package.swift", "Package.resolved", "Scripts/sentry_probe.py",
+        for path in ("Package.swift", "Package.resolved", "Scripts/sentry_probe.py", "install.sh",
+                     "Sources/OmcliLauncher/Cache.swift", "Tests/Launcher/check_exec.py",
                      "Sources/MiniTools/Shared/Diagnostics/DeviceMonitoringFile.swift"):
             self.assertEqual(policy.scope(portable | {path}), "probe")
         self.assertEqual(policy.scope(set()), "probe")
@@ -60,7 +61,7 @@ class MainlineTests(unittest.TestCase):
         self.job = dict(success, name="Build and test", run_id=52, run_attempt=2, head_sha="pr", labels=["macos-26"],
                         steps=[dict(success, name=name) for name in (
                             "Check out repository", "Verify tree tree for PR 141", "Validate source and run the selected suite",
-                            "Match both arm64 test executables to their symbols")])
+                            "Match all three arm64 test executables to their symbols")])
 
     def plan(self, path="Package.swift", tree="tree"):
         data = [[self.pr], {"tree": {"sha": tree}}, {"workflow_runs": [self.run]}, {"jobs": [self.job]}]

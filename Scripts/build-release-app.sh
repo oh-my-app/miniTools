@@ -41,34 +41,24 @@ EXECUTABLE_PATH="$BIN_DIR/$EXECUTABLE_NAME"
 HELPER_EXECUTABLE_PATH="$BIN_DIR/$HELPER_EXECUTABLE_NAME"
 SPARKLE_FRAMEWORK_PATH="$BIN_DIR/Sparkle.framework"
 
-ARCHITECTURES="$(lipo -archs "$EXECUTABLE_PATH")"
-if [[ "$ARCHITECTURES" != "arm64" ]]; then
-    echo "Executable is not arm64-only: $ARCHITECTURES" >&2
-    exit 1
-fi
-
-HELPER_ARCHITECTURES="$(lipo -archs "$HELPER_EXECUTABLE_PATH")"
-if [[ "$HELPER_ARCHITECTURES" != "arm64" ]]; then
-    echo "Helper is not arm64-only: $HELPER_ARCHITECTURES" >&2
-    exit 1
-fi
-
 mkdir -p "$DEBUG_SYMBOLS_DIR"
-rm -rf \
-    "$DEBUG_SYMBOLS_DIR/MiniTools.dSYM" \
-    "$DEBUG_SYMBOLS_DIR/MiniToolsPowerHelper.dSYM"
-dsymutil "$EXECUTABLE_PATH" \
-    -o "$DEBUG_SYMBOLS_DIR/MiniTools.dSYM"
-dsymutil "$HELPER_EXECUTABLE_PATH" \
-    -o "$DEBUG_SYMBOLS_DIR/MiniToolsPowerHelper.dSYM"
+for name in MiniTools MiniToolsPowerHelper omcli; do
+    archs="$(lipo -archs "$BIN_DIR/$name")"
+    if [[ "$archs" != arm64 ]]; then
+        echo "$name is not arm64-only: $archs" >&2
+        exit 1
+    fi
+    echo "$name architectures: $archs"
+    rm -rf "$DEBUG_SYMBOLS_DIR/$name.dSYM"
+    dsymutil "$BIN_DIR/$name" -o "$DEBUG_SYMBOLS_DIR/$name.dSYM"
+done
 
 APP_VERSION="$VERSION.0" \
 APP_BUILD="$APP_BUILD" \
 CODE_SIGN_IDENTITY="$SIGN_IDENTITY" \
 MINITOOLS_POWER_HELPER_PATH="$HELPER_EXECUTABLE_PATH" \
+MINITOOLS_OMCLI_PATH="$BIN_DIR/omcli" \
 MINITOOLS_SPARKLE_FRAMEWORK_PATH="$SPARKLE_FRAMEWORK_PATH" \
     "$ROOT/Scripts/assemble-app.sh" "$EXECUTABLE_PATH" "$APP_DIR"
 
-echo "Architectures: $ARCHITECTURES"
-echo "Helper architectures: $HELPER_ARCHITECTURES"
 echo "Debug symbols: $DEBUG_SYMBOLS_DIR"

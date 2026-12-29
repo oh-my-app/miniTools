@@ -12,7 +12,8 @@ PORTABLE = {
     "Gemfile", "Gemfile.lock", ".github/dependabot.yml",
 }
 PROBE = {
-    "Package.swift", "Package.resolved", "Scripts/ci-check.sh", ".github/workflows/ci.yml",
+    "Package.swift", "Package.resolved", "Scripts/ci-check.sh", ".github/workflows/ci.yml", "install.sh",
+    "Scripts/assemble-app.sh", "Scripts/build-release-app.sh", "Scripts/notarize-release.sh",
     "Scripts/release_version.py", "Sources/MiniTools/Shared/AppVersion.swift",
     "Sources/MiniTools/App/AppDelegate.swift", "Sources/MiniTools/Shared/Settings/MonitoringSettingsSection.swift",
     "Tests/MiniToolsTests/Shared/DeviceMonitoringFileTests.swift",
@@ -35,6 +36,7 @@ def scope(paths):
                      for p in paths):
         return "portable"
     if not paths or paths & PROBE or any(p.startswith(("Sources/MiniTools/Shared/Diagnostics/",
+                                                       "Sources/OmcliLauncher/", "Sources/CZlib/", "Tests/Launcher/",
                                                        "Scripts/sentry_")) for p in paths):
         return "probe"
     return "swift"
@@ -75,7 +77,7 @@ def tested_merge(base, head, mode):
     required = {"Check out repository", f"Verify tree {tree} for PR {pr['number']}",
                 "Validate source and run the selected suite"}
     if mode == "probe":
-        required.add("Match both arm64 test executables to their symbols")
+        required.add("Match all three arm64 test executables to their symbols")
     if not required <= {step["name"] for step in job["steps"] if success(step)}:
         return False
     print(f"Verified PR #{pr['number']} CI {run_id} attempt {attempt}, tree {tree}")

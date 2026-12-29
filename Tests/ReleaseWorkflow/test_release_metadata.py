@@ -149,6 +149,7 @@ if [[ "$*" == *--show-bin-path ]]; then echo "$PWD/.build/release-arm64/bin"; fi
             (tools / 'dsymutil', 'exit 0'),
             (scripts / 'assemble-app.sh', '''test "$1" = "$PWD/.build/release-arm64/bin/MiniTools"
 test "$MINITOOLS_POWER_HELPER_PATH" = "$PWD/.build/release-arm64/bin/MiniToolsPowerHelper"
+test "$MINITOOLS_OMCLI_PATH" = "$PWD/.build/release-arm64/bin/omcli"
 test "$APP_BUILD" = "20261229.2.97"'''),
         ]:
             path.write_text('#!/usr/bin/env bash\nset -eu\n' + command + '\n')

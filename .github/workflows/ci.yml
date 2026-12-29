@@ -99,21 +99,24 @@ jobs:
             bash Scripts/ci-check.sh probe
             echo "probe=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Match both arm64 test executables to their symbols
+      - name: Match all three arm64 test executables to their symbols
         if: steps.tests.outputs.probe == 'true'
         run: |
           set -euo pipefail
           bin=$(swift build -c release --triple arm64-apple-macosx26.0 --show-bin-path)
           archive="$RUNNER_TEMP/miniTools.app/Contents"
-          mkdir -p dist/probe/symbols "$archive/MacOS"
+          mkdir -p dist/probe/symbols "$archive/MacOS" "$archive/Helpers"
           export VERSION
           VERSION=$(python3 Scripts/release_version.py source)
           cp Support/Info.plist "$archive/"
           plutil -replace CFBundleVersion -string "20$VERSION.$GITHUB_RUN_NUMBER" "$archive/Info.plist"
-          for name in MiniTools MiniToolsPowerHelper; do
-            cp "$bin/$name" "$archive/MacOS/"
+          for name in MiniTools MiniToolsPowerHelper omcli; do
+            folder=MacOS
+            if [[ "$name" == omcli ]]; then folder=Helpers; fi
+            cp "$bin/$name" "$archive/$folder/"
             dsymutil "$bin/$name" -o "dist/probe/symbols/$name.dSYM"
           done
+          python3 Tests/Launcher/check_exec.py "$archive/Helpers/omcli"
           ditto -c -k --keepParent "$RUNNER_TEMP/miniTools.app" "$RUNNER_TEMP/unsigned-probe.zip"
           python3 -m Scripts.sentry_symbols --archive "$RUNNER_TEMP/unsigned-probe.zip" --symbols dist/probe/symbols
       - name: Retain only sanitized SDK receipts and test symbols

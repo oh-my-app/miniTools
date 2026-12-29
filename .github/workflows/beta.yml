@@ -227,7 +227,7 @@ jobs:
           APPLE_CI_PUBLISH: 'false'
           FASTLANE_SKIP_UPDATE_CHECK: '1'
         run: bundle exec fastlane fast_beta
-      - name: Match the notarized ZIP to both dSYMs and upload by UUID
+      - name: Match the notarized ZIP to all three dSYMs and upload by UUID
         if: steps.existing.outputs.reused != 'true'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

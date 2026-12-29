@@ -4,6 +4,12 @@
 
 ## 不可随意破坏的产品约束
 
+### 独立安装与命令行启动器
+
+- `install.sh` 只在 `/Applications` 内暂存并替换通过身份校验的应用。`~/.local/bin/omcli` 是固定的绝对链接。脚本不下载 Go 程序，不管理 Homebrew，不启动 GUI。已存在的路径冲突必须安全停止。验包模式只写临时目录。
+- `Sources/OmcliLauncher` 是独立可执行目标，依赖系统 zlib、Foundation 和 CryptoKit，不依赖主程序、Sentry、PowerHelper 或 TCC。只读兼容 `homebrew-tap@b59cabe` 的命令缓存协议。`~/.local/share/omcli/current` 指向 `releases/<yyMMdd.x[-beta.run]>`，`.release-tag` 含完整 `v` 标签，`VERSION` 只含稳定版本，`bin` 下仅有一个可执行的 `omcli`。缓存命中直接 `execv`，更新与 reset 仍由 Go 程序处理。
+- 冷启动在 `.bootstrap.lock` 下复查。只允许 omcli 官方 Latest 稳定标签和对应 GitHub 资产重定向，校验文件名、SHA-256、gzip 完整性、解压上限、tar 成员以及禁用上报的 `--version`。同卷暂存并原子切换 `current`。进度仅写标准错误。CI 使用临时 HOME 和替身验证，不执行实际业务。
+
 ### 设置与授权
 
 - `AppVersion` 只移除有效 `yyMMdd.x.0` 的 Apple 补位。通用设置、窗口诊断和 Sparkle 显示委托共用此转换。比较更新仍使用 `CFBundleVersion`，不截短内部构建号。发行版本与 appcast 约定见 `DISTRIBUTION.md`。
