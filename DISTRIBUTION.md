@@ -35,6 +35,9 @@ gh workflow run beta.yml --ref master --field source_ref=<40位准确源码SHA>
 
 ## 签名、公证与发布资产
 
+升级 Fastlane 时，按 [apple-ci 联合升级流程](https://github.com/oh-my-infra/apple-ci/blob/main/docs/onboarding.md#coordinated-upgrades)
+同步审核过的 `Gemfile` 和 `Gemfile.lock`，在共享库运行 `scripts/check_callers.rb` 核对签名标签和工作流提交。依赖升级无需发布产品。
+
 `fast_beta` lane 复用只读 Fastlane Match 和固定版本 apple-ci，先构建 arm64 主应用、PowerHelper 和 omcli 启动器、
 使用 Developer ID 签名，再执行 Apple 公证、staple、Gatekeeper 检查；质量测试单独并行。窗口调整修复复用既有检查入口，以内存伪读写作回归；不安装目标应用或增加 GUI 验证任务，发行自动化通过不代表真实窗口交互已验收。定向窗口兼容版本沿用同一流程；测试覆盖异步请求互相覆盖、屏幕截断、最小尺寸贴边、动画状态恢复及取消，均用内存/虚拟时间。实际流畅度、贴边和临时AX动画属性的支持情况仍需用户反馈，诊断快照不作为交互验收。
 跨屏比例设置复用现有候选检查，纯内存回归覆盖上下半屏/角落、负坐标屏幕、往返舍入、尺寸约束贴边、默认与持久化、诊断序列化；不增加 CI 任务或 GUI 测试。用户需在设置中主动开启并体验，自动化通过不代表真实跨屏已验收。
@@ -202,3 +205,10 @@ PR 与主线的便携检查运行 `bash Scripts/ci-check.sh portable`，包括�
 
 - 此前曾移除“尺寸与位置”方案；2026-11-08 恢复为主动启用的可选方案，默认继续经典布局，长按默认 200ms 可调。复用当前 AX 兼容、跨屏与诊断实现，保留经典快捷键、鼠标绑定和统计。新增几何、配置、位置只写坐标与虚拟长按测试，纳入现有候选检查，不增加 CI job 或 GUI 验证；真实交互由用户体验。
 - 自动化验证统一交由 GitHub CI / Actions，本次通过新版本发行验证该流程。前一提交在 Linux 上未执行的 Swift 测试由本次远端源码和候选检查覆盖；最终结果以对应 Actions run 为准，真实窗口交互仍未验证。
+
+## 发行依赖签名预演
+
+联合升级合入后，如获准验证签名，从 `master` 手动运行 `signing-rehearsal.yml`。
+工作流先按锁文件安装并编译，再用只读 Match 获取 Developer ID，打包并验证应用、PowerHelper 和 omcli 的签名。
+制品仅保留在临时 runner，不申请候选版本、不上传公证或符号、不发布。预演不替代正式发行的公证、Gatekeeper 和 Sparkle 检查。
+原有 `release.yml` 即使设置 `publish: false` 也会公证，不能当作仅签名的预演。

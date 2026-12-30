@@ -1,0 +1,44 @@
+name: Developer ID signing rehearsal
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    if: github.repository == 'oh-my-brew/miniTools' && github.ref == 'refs/heads/master'
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      BUNDLE_FROZEN: 'true'
+      FASTLANE_SKIP_UPDATE_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1
+        with:
+          ruby-version: '3.3'
+      - name: Compile before loading signing credentials
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bundle install
+          bash Scripts/build-release-app.sh "$(python3 Scripts/release_version.py source)" --compile-only
+      - name: Sign and verify without notarization or publication
+        env:
+          MATCH_KEY: ${{ secrets.APPLE_MATCH_GIT_PRIVATE_KEY }}
+          MATCH_PASSWORD: ${{ secrets.APPLE_MATCH_PASSWORD }}
+          MINITOOLS_USE_COMPILED_IMAGES: '1'
+        run: |
+          set -euo pipefail
+          key_dir=$(mktemp -d "$RUNNER_TEMP/match.XXXXXX")
+          trap 'rm -rf "$key_dir"' EXIT
+          umask 077
+          export MATCH_GIT_PRIVATE_KEY="$key_dir/key"
+          printf '%s\n' "$MATCH_KEY" > "$MATCH_GIT_PRIVATE_KEY"
+          unset MATCH_KEY
+          curl --fail --silent --show-error --retry 3 https://api.github.com/meta |
+            jq -er '.ssh_keys[] | select(startswith("ssh-ed25519 ")) | "github.com " + .' > "$key_dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $MATCH_GIT_PRIVATE_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$key_dir/known_hosts"
+          bundle exec fastlane mac signing_rehearsal

@@ -18,6 +18,25 @@ def workflow(name):
 
 
 class ReleaseGateTests(unittest.TestCase):
+    def test_manual_signing_rehearsal_has_no_publication_path(self):
+        rehearsal = workflow("signing-rehearsal")
+        self.assertEqual(set(rehearsal["on"]), {"workflow_dispatch"})
+        self.assertEqual(rehearsal["permissions"], {"contents": "read"})
+        job, = rehearsal["jobs"].values()
+        self.assertIn("github.ref == 'refs/heads/master'", job["if"])
+        checkout, ruby, compile_step, sign = job["steps"]
+        self.assertFalse(checkout["with"]["persist-credentials"])
+        self.assertNotIn("secrets.", str([checkout, ruby, compile_step]))
+        self.assertIn("--compile-only", compile_step["run"])
+        self.assertEqual(sign["run"].strip().splitlines()[-1], "bundle exec fastlane mac signing_rehearsal")
+        self.assertEqual(str(rehearsal).count("secrets."), 2)
+        fastfile = (WORKFLOWS.parents[1] / "fastlane/Fastfile").read_text()
+        lane = fastfile.split("lane :signing_rehearsal do", 1)[1].split("\n  end", 1)[0]
+        self.assertIn("readonly: true", lane)
+        self.assertIn("Scripts/package-release.sh", lane)
+        for command in ["notarize", "mini_tools_package(", "gh release", "upload-artifact", "fast_beta"]:
+            self.assertNotIn(command, lane + str(job))
+
     def test_only_new_writer_labels_or_exact_dispatch_can_request_a_candidate(self):
         beta = workflow("beta")
         self.assertFalse((WORKFLOWS / "release-request.yml").exists())
