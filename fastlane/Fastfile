@@ -5,7 +5,7 @@ require_relative "release_metadata"
 import_from_git(
   url: "https://github.com/oh-my-infra/apple-ci.git",
   path: "fastlane/Fastfile",
-  branch: "v2026.09.12.1"
+  branch: "v2026.12.29.1"
 )
 
 default_platform(:mac)
@@ -110,6 +110,23 @@ def mini_tools_package(channel:, publish:, validate: true)
 end
 
 platform :mac do
+  desc "Verify Developer ID signing on the default branch without uploading artifacts"
+  lane :signing_rehearsal do
+    unless ENV["GITHUB_EVENT_NAME"] == "workflow_dispatch" && ENV["GITHUB_REF"] == "refs/heads/master" &&
+           ENV["GITHUB_REPOSITORY"] == "oh-my-brew/miniTools" && ENV["MINITOOLS_USE_COMPILED_IMAGES"] == "1"
+      UI.user_error!("Signing rehearsal requires a manual master build")
+    end
+    root, version, = mini_tools_release_context(channel: :stable)
+    build = "20#{version}.#{ENV.fetch('GITHUB_RUN_NUMBER')}"
+    setup_ci
+    match(type: "developer_id", readonly: true, skip_provisioning_profiles: true,
+          git_private_key: ENV.fetch("MATCH_GIT_PRIVATE_KEY"))
+    ENV["CODE_SIGN_IDENTITY"] = apple_ci_find_developer_id
+    ENV["CODE_SIGN_KEYCHAIN"] = ENV["MATCH_KEYCHAIN_NAME"] if ENV["MATCH_KEYCHAIN_NAME"]
+    ENV["APP_BUILD"] = build
+    sh("cd #{Shellwords.escape(root)} && Scripts/package-release.sh #{Shellwords.escape(version)}")
+  end
+
   desc "Build signed and notarized Beta without waiting for quality checks"
   lane :fast_beta do
     mini_tools_package(channel: :beta, publish: false, validate: false)
