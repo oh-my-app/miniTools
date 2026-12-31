@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   release:
-    uses: oh-my-infra/apple-ci/.github/workflows/macos-developer-id.yml@3207e40f858551acf8e1f00d7de2b08b047c8392 # v2026.12.29.1
+    uses: oh-my-infra/apple-ci/.github/workflows/macos-developer-id.yml@d3e50b3c412b71a05fa611cb6dd52a0f4b4f1d90 # v261231.1
     with:
       runner: macos-26
       lane: release

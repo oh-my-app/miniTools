@@ -194,7 +194,7 @@ jobs:
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b
         if: steps.existing.outputs.reused != 'true'
         with:
-          ruby-version: '3.3'
+          ruby-version: '3.4'
       - name: Install locked dependencies and compile before loading signing credentials
         if: steps.existing.outputs.reused != 'true'
         env:

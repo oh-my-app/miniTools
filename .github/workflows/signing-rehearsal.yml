@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
-          ruby-version: '3.3'
+          ruby-version: '3.4'
       - name: Compile before loading signing credentials
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
