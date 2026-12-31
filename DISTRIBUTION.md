@@ -35,7 +35,7 @@ gh workflow run beta.yml --ref master --field source_ref=<40位准确源码SHA>
 
 ## 签名、公证与发布资产
 
-升级 Fastlane 时，按 [apple-ci 联合升级流程](https://github.com/oh-my-infra/apple-ci/blob/main/docs/onboarding.md#coordinated-upgrades)
+Beta、签名预演和共享发行工作流统一使用 Ruby 3.4。升级 Fastlane 时，按 [apple-ci 联合升级流程](https://github.com/oh-my-infra/apple-ci/blob/main/docs/onboarding.md#coordinated-upgrades)
 同步审核过的 `Gemfile` 和 `Gemfile.lock`，在共享库运行 `scripts/check_callers.rb` 核对签名标签和工作流提交。依赖升级无需发布产品。
 
 `fast_beta` lane 复用只读 Fastlane Match 和固定版本 apple-ci，先构建 arm64 主应用、PowerHelper 和 omcli 启动器、

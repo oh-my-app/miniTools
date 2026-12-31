@@ -5,7 +5,7 @@ require_relative "release_metadata"
 import_from_git(
   url: "https://github.com/oh-my-infra/apple-ci.git",
   path: "fastlane/Fastfile",
-  branch: "v2026.12.29.1"
+  branch: "v261231.1"
 )
 
 default_platform(:mac)
