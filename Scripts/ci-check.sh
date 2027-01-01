@@ -44,6 +44,7 @@ case "${1:-full}" in
         # Reuse the three test executables for unsigned UUID checks.
         args=(-c release --triple arm64-apple-macosx26.0 -Xswiftc -g)
         swift test "${args[@]}"
+        bash Scripts/check-sparkle-tools.sh .build
         python3 -m Scripts.sentry_probe "${args[@]}"
         ;;
     *) echo "Unknown validation mode" >&2; exit 2 ;;

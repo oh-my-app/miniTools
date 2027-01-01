@@ -35,7 +35,9 @@ gh workflow run beta.yml --ref main --field source_ref=<40位准确源码SHA>
 
 以 `261229.1` 为例，`meta.version`、应用设置、更新提示和 Sentry 使用两段版本，Apple `CFBundleShortVersionString` 为 `261229.1.0`。`CFBundleVersion` 与 `sparkle:version` 一致，按 `20${version}.${GITHUB_RUN_NUMBER}` 生成，例如 `20261229.1.93`，高于旧安装的 `20261228.2.92`。正式标签为 `v261229.1`，不可变 Beta 标签为 `v261229.1-beta.<GITHUB_RUN_ID>`，两者使用同一份 `miniTools-261229.1.zip`。`RELEASE_JSON.source` 给出源码提交，候选父提交可能是协调器为此次 run 创建的中间提交。
 
-`Scripts/release_version.py` 校验有效日期、正整数序号、plist 和构建号。Sparkle 从公证后的 ZIP 生成一次 feed。保留 ZIP 的签名、长度和平台要求，核对内部版本及下载地址，写入两段标题和展示版本，按渠道生成两个 XML。用 `sign_update` 验证 ZIP，分别签名和验证两个最终 XML，再创建 manifest。正式提升时直接复用已签名文件。
+`generate_appcast` 和 `sign_update` 直接使用本次 SwiftPM 构建中与 Sparkle 框架同包的工具，版本随 `Package.resolved` 更新。依赖变更时由 macOS CI 验证两个工具可以启动，发行时在加载签名凭据前再检查一次。若上游调整包结构，应先修正检查和发行路径。
+
+`Scripts/release_version.py` 校验有效日期、正整数序号、plist 和构建号。Sparkle 从公证后的 ZIP 生成一次 feed。保留生成器写入的应用标识、ZIP 的签名、长度和平台要求，核对内部版本及下载地址，写入两段标题和展示版本，按渠道生成两个 XML。用 `sign_update` 验证 ZIP，分别签名和验证两个最终 XML，再创建 manifest。正式提升时直接复用已签名文件。
 
 ## 签名、公证与发布资产
 
