@@ -1,4 +1,4 @@
-name: Fast Beta and Automatic Release
+name: Publish Beta and Stable Release
 on:
   workflow_dispatch:
     inputs:
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-app/release-ci
-          ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
+          ref: a8ff019d899f331c130fa1fde4ecb16e7e62f575
           path: .release-automation
           persist-credentials: false
       - name: Reserve latest candidate and isolated version PR
@@ -200,7 +200,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-app/release-ci
-          ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
+          ref: a8ff019d899f331c130fa1fde4ecb16e7e62f575
           path: .release-automation
           persist-credentials: false
       - name: Reject superseded candidates before build or signing
@@ -327,7 +327,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-app/release-ci
-          ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
+          ref: a8ff019d899f331c130fa1fde4ecb16e7e62f575
           path: .release-automation
           persist-credentials: false
       - name: Require the signing job's immutable artifact ID
@@ -356,6 +356,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      statuses: write
     concurrency:
       group: product-publication
       cancel-in-progress: false
@@ -367,7 +368,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-app/release-ci
-          ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
+          ref: a8ff019d899f331c130fa1fde4ecb16e7e62f575
           path: .release-automation
           persist-credentials: false
       - name: Protected merge and same-artifact automatic promotion
@@ -379,3 +380,5 @@ jobs:
           SENTRY_PROJECT: minitools
           SENTRY_RELEASE: com.omzcj.minitools@${{ needs.prepare.outputs.version }}
         run: python3 .release-automation/scripts/sentry_release.py production
+      - name: Verify the published merge and remove the matching candidate branch
+        run: python3 .release-automation/scripts/verify_release.py --test-context 'Build and test' --apply

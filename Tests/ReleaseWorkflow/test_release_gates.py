@@ -46,6 +46,18 @@ class ReleaseGateTests(unittest.TestCase):
             (tools / "sign_update").write_text("#!/bin/sh\nexit 1\n")
             self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
 
+    def test_publication_and_signing_workflows_are_distinct(self):
+        beta, notarize, sign = map(workflow, ("beta", "release", "signing-rehearsal"))
+        self.assertEqual(beta["name"], "Publish Beta and Stable Release")
+        self.assertEqual(notarize["name"], "Sign and Notarize (No Publication)")
+        self.assertFalse(notarize["jobs"]["release"]["with"]["publish"])
+        self.assertEqual(sign["name"], "Developer ID Signing Only (No Notarization or Publication)")
+        promote = beta["jobs"]["promote"]
+        self.assertEqual(promote["permissions"], {"contents": "write", "pull-requests": "write", "statuses": "write"})
+        self.assertTrue(promote["steps"][-2]["run"].endswith("sentry_release.py production"))
+        self.assertEqual(promote["steps"][-1]["run"],
+                         "python3 .release-automation/scripts/verify_release.py --test-context 'Build and test' --apply")
+
     def test_manual_signing_rehearsal_has_no_publication_path(self):
         rehearsal = workflow("signing-rehearsal")
         self.assertEqual(set(rehearsal["on"]), {"workflow_dispatch"})
