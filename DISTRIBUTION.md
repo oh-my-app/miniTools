@@ -6,9 +6,11 @@
 
 ## 自动发行（2026-10-25 用户决定）
 
+`Publish Beta and Stable Release`（`beta.yml`）会在检查通过后自动正式发布。普通 PR 合入只触发主线检查。
+
 收到发行授权后，从默认分支 `.github/workflows/beta.yml` 请求固定源码。仓库策略允许 `pull_request_target` 和 `workflow_dispatch`。标签入口仅监听面向 `main` 的 `labeled`，同仓 writer 在非草稿开发 PR 上明确添加 `release` 时才申请候选。新提交或草稿转就绪不会触发发行，需移除并重新添加标签。
 
-受信任 `beta.yml` 的 `RELEASE_POLICY` 指定仓库、Swift 源码范围、版本 plist 与 Sparkle ZIP。四处 release-ci checkout 固定 `0c302857670c9df2b95563ab6b9789d2fa29e799`。`prepare` 设置 `PROTECTED_RELEASE_REQUEST=1`，只执行固定协调器，复核受信 workflow、默认分支 SHA、事件发起人写权限、唯一开放 PR、分支、标签及当次授权的完整 head。重复或已失效请求不生成候选。撤标、撤权、关闭、转为草稿或变更 head 后旧请求不能继续发布。
+受信任 `beta.yml` 的 `RELEASE_POLICY` 指定仓库、Swift 源码范围、版本 plist 与 Sparkle ZIP。四处 release-ci checkout 固定 `a8ff019d899f331c130fa1fde4ecb16e7e62f575`。`prepare` 设置 `PROTECTED_RELEASE_REQUEST=1`，只执行固定协调器，复核受信 workflow、默认分支 SHA、事件发起人写权限、唯一开放 PR、分支、标签及当次授权的完整 head。重复或已失效请求不生成候选。撤标、撤权、关闭、转为草稿或变更 head 后旧请求不能继续发布。
 
 仓库 writer 也可从默认分支对本仓库分支的准确 head 单次派发。不要为同一请求同时使用两个入口。
 
@@ -28,6 +30,14 @@ gh workflow run beta.yml --ref main --field source_ref=<40位准确源码SHA>
 - 正式版从 GitHub 下载 Beta 原制品，验证 manifest 和 SHA，然后发布相同字节；不重新构建、签名或公证。正式标签指向同 tree 的合入 commit，manifest 保留 source/candidate 身份。
 - 不要求 Git 标签签名，不为此维护额外密钥；正式标签仍不可覆盖，指向受保护合入且 tree 与候选一致的 commit。应用签名、公证及更新签名不受此简化影响。
 - 不再需要发布 subagent、`release-approved` 标签、人工复制候选 SHA 批准或单独 Promote 派发。失败任务可从同一 Actions run 重跑；新源码使用新请求。产品 Release 完成不等待 Tap，不升级设备，不发送飞书通知。
+
+## 正式合入验收
+
+`release-state` 禁止删除和强推，协调器仍可追加预留和发行记录。正式提升和生产 Sentry 步骤成功后，
+同一发布锁内复核候选测试与 CodeQL 状态、已合入 PR、Git tree、两个标签和制品摘要。
+最终合入提交的 `Release verification` 状态链接到原发行 run，摘要列出候选、正式提交和下载地址。
+这一步复用已检查的制品，无需重新构建。检查通过后仅删除仍指向原候选的 `release/auto-<run-id>`。
+分支已删除可安全重试。若分支移动、证据缺失或出现更新的预留，保留现场并核查原 run，勿重新派发。
 
 ## 版本与制品身份
 
@@ -217,7 +227,7 @@ PR 与主线的便携检查运行 `bash Scripts/ci-check.sh portable`，包括�
 
 ## 发行依赖签名预演
 
-联合升级合入后，如获准验证签名，从 `main` 手动运行 `signing-rehearsal.yml`。
+联合升级合入后，如获准验证签名，从 `main` 手动运行 `Developer ID Signing Only (No Notarization or Publication)`（`signing-rehearsal.yml`）。
 工作流先按锁文件安装并编译，再用只读 Match 获取 Developer ID，打包并验证应用、PowerHelper 和 omcli 的签名。
 制品仅保留在临时 runner，不申请候选版本、不上传公证或符号、不发布。预演不替代正式发行的公证、Gatekeeper 和 Sparkle 检查。
-原有 `release.yml` 即使设置 `publish: false` 也会公证，不能当作仅签名的预演。
+`Sign and Notarize (No Publication)`（`release.yml`）即使设置 `publish: false` 也会公证，不能当作仅签名的预演。

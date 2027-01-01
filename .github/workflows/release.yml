@@ -1,4 +1,4 @@
-name: Release
+name: Sign and Notarize (No Publication)
 
 on:
   workflow_dispatch:

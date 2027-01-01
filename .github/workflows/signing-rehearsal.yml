@@ -1,4 +1,4 @@
-name: Developer ID signing rehearsal
+name: Developer ID Signing Only (No Notarization or Publication)
 on:
   workflow_dispatch:
 
