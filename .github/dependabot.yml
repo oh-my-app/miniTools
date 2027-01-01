@@ -9,6 +9,7 @@ updates:
     # Keep the workflow SHA paired with the reviewed release of the shared code.
     ignore:
       - dependency-name: "oh-my-app/apple-ci"
+      - dependency-name: "oh-my-app/release-ci*"
     groups:
       github-actions-updates:
         patterns: ["*"]

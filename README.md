@@ -154,7 +154,7 @@ miniTools 默认关闭 Sentry。“设置 → 通用 → 诊断”显示状态�
 源码 PR 在 Linux 校验脚本、配置和发行回归。仅改文档等明确不影响 Swift 的内容时，
 `Build and test` 在 Linux 完成。其他改动保留 macOS 测试，诊断检查复用一次 arm64 测试构建。
 主线仅在确认同仓 PR 已完成相同文件树的 macOS 测试后复用结果，证据不完整时重新测试。
-日常 CodeQL 扫描 Actions 和 Ruby，Swift 完整扫描在每周及手动运行时执行。
+日常 CodeQL 扫描 Actions、Ruby 和 Python，Swift 完整扫描在每周及手动运行时执行。
 发行候选仍在准确提交上独立测试，通过全部门禁才提升正式版。
 自动化不会启动应用或操作真实系统状态，真实交互与权限是否验收需单独说明。
 

@@ -19,7 +19,7 @@ class SentryReleaseTests(unittest.TestCase):
         beta, promote = following.split("\n  promote:\n")
         self.assertIn("Scripts.sentry_symbols --archive", package)
         self.assertNotIn("sentry_release.py", package)
-        self.assertIn("needs: [prepare, test, report, security, beta]", promote)
+        self.assertIn("needs: [prepare, test, report, security, security-status, beta]", promote)
         for job, action, stage in [(beta, "beta", "staging"), (promote, "promote", "production")]:
             self.assertIn("group: product-publication", job)
             self.assertIn("RELEASE_JSON: ${{ needs.prepare.outputs.metadata }}", job)
