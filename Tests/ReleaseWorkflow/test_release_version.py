@@ -55,3 +55,11 @@ class CompactReleaseTests(unittest.TestCase):
             self.feed.write_text(self.xml.replace(old, new))
             with self.subTest(field=old), self.assertRaises(ValueError):
                 versions.prepare_feeds(self.root, '261229.1', '93', '555')
+
+    def test_both_feeds_preserve_the_sparkle_bundle_identifier(self):
+        identifier = '<sparkle:bundleIdentifier>com.omzcj.minitools</sparkle:bundleIdentifier>'
+        self.feed.write_text(self.xml.replace('<item>', identifier + '<item>'))
+        versions.prepare_feeds(self.root, '261229.1', '93', '555')
+        for feed in (self.feed, self.root / 'appcast-beta.xml'):
+            self.assertEqual(ET.parse(feed).findtext(f'channel/{{{versions.SPARKLE}}}bundleIdentifier'),
+                             'com.omzcj.minitools')

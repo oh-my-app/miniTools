@@ -233,6 +233,8 @@ jobs:
         run: |
           bundle install
           bash Scripts/build-release-app.sh "$VERSION" --compile-only
+          tools=$(bash Scripts/check-sparkle-tools.sh .build/release-arm64)
+          echo "SPARKLE_TOOLS=$tools" >> "$GITHUB_ENV"
       - name: Configure readonly Match access
         if: steps.existing.outputs.reused != 'true'
         env:
@@ -267,14 +269,10 @@ jobs:
       - name: Generate signed Beta and stable update feeds from the same ZIP
         if: steps.existing.outputs.reused != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/sparkle"
-          gh release download 2.10.0 --repo sparkle-project/Sparkle --pattern Sparkle-2.10.0.tar.xz --dir "$RUNNER_TEMP/sparkle"
-          tar -xJf "$RUNNER_TEMP/sparkle/Sparkle-2.10.0.tar.xz" -C "$RUNNER_TEMP/sparkle"
-          tools="$RUNNER_TEMP/sparkle/bin"
+          tools="${SPARKLE_TOOLS:?Missing verified Sparkle tools}"
           printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tools/generate_appcast" --ed-key-file - \
             --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/" --maximum-versions 1 dist
           signature=$(python3 Scripts/release_version.py feeds)
