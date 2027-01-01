@@ -15,11 +15,11 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/sparkle-project/Sparkle",
-            exact: "2.10.0"
+            exact: "2.11.1"
         ),
         .package(
             url: "https://github.com/getsentry/sentry-cocoa",
-            exact: "9.37.1"
+            exact: "9.38.0"
         )
     ],
     targets: [
