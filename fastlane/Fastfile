@@ -112,9 +112,9 @@ end
 platform :mac do
   desc "Verify Developer ID signing on the default branch without uploading artifacts"
   lane :signing_rehearsal do
-    unless ENV["GITHUB_EVENT_NAME"] == "workflow_dispatch" && ENV["GITHUB_REF"] == "refs/heads/master" &&
+    unless ENV["GITHUB_EVENT_NAME"] == "workflow_dispatch" && ENV["GITHUB_REF"] == "refs/heads/main" &&
            ENV["GITHUB_REPOSITORY"] == "oh-my-brew/miniTools" && ENV["MINITOOLS_USE_COMPILED_IMAGES"] == "1"
-      UI.user_error!("Signing rehearsal requires a manual master build")
+      UI.user_error!("Signing rehearsal requires a manual main build")
     end
     root, version, = mini_tools_release_context(channel: :stable)
     build = "20#{version}.#{ENV.fetch('GITHUB_RUN_NUMBER')}"

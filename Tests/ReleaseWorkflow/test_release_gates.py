@@ -23,7 +23,7 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(set(rehearsal["on"]), {"workflow_dispatch"})
         self.assertEqual(rehearsal["permissions"], {"contents": "read"})
         job, = rehearsal["jobs"].values()
-        self.assertIn("github.ref == 'refs/heads/master'", job["if"])
+        self.assertIn("github.ref == 'refs/heads/main'", job["if"])
         checkout, ruby, compile_step, sign = job["steps"]
         self.assertFalse(checkout["with"]["persist-credentials"])
         self.assertNotIn("secrets.", str([checkout, ruby, compile_step]))
@@ -39,9 +39,15 @@ class ReleaseGateTests(unittest.TestCase):
 
     def test_only_new_writer_labels_or_exact_dispatch_can_request_a_candidate(self):
         beta = workflow("beta")
+        policy = json.loads(beta["env"]["RELEASE_POLICY"])
+        self.assertEqual(policy["repository"], "oh-my-brew/miniTools")
+        self.assertEqual(policy["archive"], "sparkle-zip")
+        self.assertEqual(policy["version_file"], "Support/Info.plist")
+        self.assertRegex("Sources/MiniTools/Feature+Menu.swift", "^" + policy["allowed_source"] + "$")
+        self.assertNotRegex("Package.swift", policy["allowed_source"])
         self.assertFalse((WORKFLOWS / "release-request.yml").exists())
         self.assertEqual(set(beta["on"]), {"pull_request_target", "workflow_dispatch"})
-        self.assertEqual(beta["on"]["pull_request_target"], {"types": ["labeled"], "branches": ["master"]})
+        self.assertEqual(beta["on"]["pull_request_target"], {"types": ["labeled"], "branches": ["main"]})
         self.assertTrue(beta["on"]["workflow_dispatch"]["inputs"]["source_ref"]["required"])
         self.assertNotIn("allow-unsafe-pr-checkout", str(beta))
         prepare = beta["jobs"]["prepare"]
@@ -53,7 +59,7 @@ class ReleaseGateTests(unittest.TestCase):
                       "!startsWith(github.event.pull_request.head.ref, 'release/auto-')"]:
             self.assertIn(check, prepare["if"])
         checkout, request = prepare["steps"]
-        self.assertEqual(checkout["with"]["repository"], "oh-my-infra/brew-ci")
+        self.assertEqual(checkout["with"]["repository"], "oh-my-infra/release-ci")
         self.assertFalse(checkout["with"]["persist-credentials"])
         self.assertEqual(request["env"]["PROTECTED_RELEASE_REQUEST"], "1")
         self.assertEqual(request["run"], "python3 .release-automation/scripts/fast_release.py prepare")
@@ -128,13 +134,13 @@ class ReleaseGateTests(unittest.TestCase):
         for job in ("prepare", "beta", "promote"):
             for step in jobs[job]["steps"]:
                 if step.get("uses", "").startswith("actions/checkout@"):
-                    self.assertEqual(step["with"]["repository"], "oh-my-infra/brew-ci")
+                    self.assertEqual(step["with"]["repository"], "oh-my-infra/release-ci")
 
     def test_required_pr_check_defaults_to_macos_and_uses_the_base_policy(self):
         ci, codeql = workflow("ci"), workflow("codeql")
         self.assertIsNone(ci["on"]["pull_request"])
         self.assertIn("pull_request", codeql["on"])
-        self.assertEqual(ci["on"]["push"]["branches"], ["master"])
+        self.assertEqual(ci["on"]["push"]["branches"], ["main"])
         self.assertEqual(ci["permissions"], {"contents": "read"})
         select = ci["jobs"]["scope"]
         self.assertEqual(select["runs-on"], "ubuntu-latest")
@@ -162,7 +168,7 @@ class ReleaseGateTests(unittest.TestCase):
 
     def test_only_scheduled_and_manual_runs_trace_swift_and_candidates_always_test(self):
         codeql = workflow("codeql")
-        self.assertIn("master", codeql["on"]["push"]["branches"])
+        self.assertIn("main", codeql["on"]["push"]["branches"])
         self.assertIn("workflow_dispatch", codeql["on"])
         self.assertIn("schedule", codeql["on"])
         self.assertNotIn("if", codeql["jobs"]["analyze"])
@@ -186,7 +192,7 @@ sleep() { :; }
 gh() {
     case "$*" in
         *pulls/42*) jq -n --arg sha "$PR_HEAD" --arg branch "$BRANCH" \
-            '{state:"open",draft:false,base:{ref:"master"},head:{repo:{full_name:"owner/repo"},ref:$branch,sha:$sha}}' ;;
+            '{state:"open",draft:false,base:{ref:"main"},head:{repo:{full_name:"owner/repo"},ref:$branch,sha:$sha}}' ;;
         *"POST repos/owner/repo/statuses/$CANDIDATE "*)
             printf '%s\n' "$*" >> posts
             echo 123 ;;

@@ -14,7 +14,7 @@ class SentryReleaseTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/beta.yml").read_text()
         self.assertNotIn("getsentry/action-release", workflow)
         self.assertNotIn("SENTRY_DSN", workflow)
-        self.assertEqual(workflow.count("ref: aebdec7270d8741d111fd34b64d2926e15b95e1c"), 4)
+        self.assertEqual(workflow.count("ref: 0c302857670c9df2b95563ab6b9789d2fa29e799"), 4)
         package, following = workflow.split("\n  beta:\n")
         beta, promote = following.split("\n  promote:\n")
         self.assertIn("Scripts.sentry_symbols --archive", package)

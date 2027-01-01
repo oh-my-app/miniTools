@@ -51,10 +51,10 @@ class ChangeScopeTests(unittest.TestCase):
 class MainlineTests(unittest.TestCase):
     def setUp(self):
         self.env = dict(GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY=policy.REPOSITORY,
-                        GITHUB_REF="refs/heads/master", BASE_SHA="base", GITHUB_SHA="new")
+                        GITHUB_REF="refs/heads/main", BASE_SHA="base", GITHUB_SHA="new")
         repo = dict(full_name=policy.REPOSITORY)
         self.pr = dict(number=141, merged_at="merged", merge_commit_sha="new",
-                       head=dict(repo=repo, ref="feature", sha="pr"), base=dict(repo=repo, sha="base", ref="master"))
+                       head=dict(repo=repo, ref="feature", sha="pr"), base=dict(repo=repo, sha="base", ref="main"))
         success = dict(status="completed", conclusion="success")
         self.run = dict(success, id=52, head_sha="pr", event="pull_request", head_branch="feature",
                         path=".github/workflows/ci.yml", run_attempt=2, repository=repo, head_repository=repo)
