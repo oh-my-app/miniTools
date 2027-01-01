@@ -143,11 +143,39 @@ jobs:
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
-      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      - id: scan
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: fast-candidate-${{ matrix.language }}
           ref: refs/heads/release/auto-${{ github.run_id }}
           sha: ${{ needs.prepare.outputs.candidate }}
+      - name: Reject high and critical CodeQL findings
+        uses: oh-my-app/release-ci/actions/codeql-gate@146c54c8bb55b2917b0e887577dc3d048cdf0245
+        with:
+          results: ${{ steps.scan.outputs.sarif-output }}
+
+  security-status:
+    needs: [prepare, security]
+    if: ${{ !cancelled() && needs.prepare.outputs.candidate != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Report the security result on the exact candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+          OUTCOME: ${{ needs.security.result }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ ]]
+          state=failure
+          if [[ "$OUTCOME" == success ]]; then state=success; fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE" \
+            -f "state=$state" -f 'context=CodeQL security' \
+            -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --jq .state | grep -Fx "$state"
+          test "$state" = success
 
   package:
     needs: prepare
@@ -324,7 +352,7 @@ jobs:
         run: python3 .release-automation/scripts/sentry_release.py staging
 
   promote:
-    needs: [prepare, test, report, security, beta]
+    needs: [prepare, test, report, security, security-status, beta]
     if: needs.prepare.outputs.candidate != ''
     runs-on: ubuntu-latest
     permissions:

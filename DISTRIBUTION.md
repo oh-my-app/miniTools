@@ -1,5 +1,9 @@
 # miniTools 自动发行
 
+## CodeQL 合入检查
+
+`CodeQL security` 要求日常扫描矩阵全部通过。每种语言核对当次 SARIF 报告，缺少结果或发现安全分数达到 7.0 的问题时阻止合入，既有高危问题也计入。候选独立扫描，隔离作业只向准确候选 SHA 回写结果。非日常语言和已停用的旧配置不参与合入判定。更新共享检查时核对所有调用点的完整 SHA。
+
 ## 自动发行（2026-10-25 用户决定）
 
 收到发行授权后，从默认分支 `.github/workflows/beta.yml` 请求固定源码。仓库策略允许 `pull_request_target` 和 `workflow_dispatch`。标签入口仅监听面向 `main` 的 `labeled`，同仓 writer 在非草稿开发 PR 上明确添加 `release` 时才申请候选。新提交或草稿转就绪不会触发发行，需移除并重新添加标签。

@@ -27,6 +27,7 @@ jobs:
           bash Scripts/build-release-app.sh "$(python3 Scripts/release_version.py source)" --compile-only
       - name: Sign and verify without notarization or publication
         env:
+          GH_TOKEN: ${{ github.token }}
           MATCH_KEY: ${{ secrets.APPLE_MATCH_GIT_PRIVATE_KEY }}
           MATCH_PASSWORD: ${{ secrets.APPLE_MATCH_PASSWORD }}
           MINITOOLS_USE_COMPILED_IMAGES: '1'
@@ -38,7 +39,8 @@ jobs:
           export MATCH_GIT_PRIVATE_KEY="$key_dir/key"
           printf '%s\n' "$MATCH_KEY" > "$MATCH_GIT_PRIVATE_KEY"
           unset MATCH_KEY
-          curl --fail --silent --show-error --retry 3 https://api.github.com/meta |
+          gh api meta |
             jq -er '.ssh_keys[] | select(startswith("ssh-ed25519 ")) | "github.com " + .' > "$key_dir/known_hosts"
+          unset GH_TOKEN
           export GIT_SSH_COMMAND="ssh -i $MATCH_GIT_PRIVATE_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$key_dir/known_hosts"
           bundle exec fastlane mac signing_rehearsal

@@ -29,6 +29,8 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertNotIn("secrets.", str([checkout, ruby, compile_step]))
         self.assertIn("--compile-only", compile_step["run"])
         self.assertEqual(sign["run"].strip().splitlines()[-1], "bundle exec fastlane mac signing_rehearsal")
+        self.assertIn("gh api meta", sign["run"])
+        self.assertLess(sign["run"].index("unset GH_TOKEN"), sign["run"].index("bundle exec fastlane"))
         self.assertEqual(str(rehearsal).count("secrets."), 2)
         fastfile = (WORKFLOWS.parents[1] / "fastlane/Fastfile").read_text()
         lane = fastfile.split("lane :signing_rehearsal do", 1)[1].split("\n  end", 1)[0]
@@ -80,10 +82,17 @@ class ReleaseGateTests(unittest.TestCase):
         for job in ["test", "security"]:
             self.assertEqual(jobs[job]["steps"][0]["with"]["ref"], "${{ needs.prepare.outputs.candidate }}")
         self.assertEqual(jobs["security"]["strategy"]["matrix"]["language"], ["actions", "ruby", "python"])
-        scan = jobs["security"]["steps"][-1]["with"]
+        for job in [jobs["security"], workflow("codeql")["jobs"]["analyze"]]:
+            self.assertEqual(job["steps"][-2]["id"], "scan")
+            self.assertRegex(job["steps"][-1]["uses"], r"^oh-my-app/release-ci/actions/codeql-gate@[0-9a-f]{40}$")
+            self.assertEqual(job["steps"][-1]["with"]["results"], "${{ steps.scan.outputs.sarif-output }}")
+        self.assertEqual(jobs["security-status"]["needs"], ["prepare", "security"])
+        self.assertEqual(jobs["security-status"]["permissions"], {"statuses": "write"})
+        self.assertEqual(workflow("codeql")["jobs"]["required"]["needs"], "analyze")
+        scan = jobs["security"]["steps"][-2]["with"]
         self.assertEqual(scan["sha"], "${{ needs.prepare.outputs.candidate }}")
         self.assertEqual(scan["ref"], "refs/heads/release/auto-${{ github.run_id }}")
-        self.assertEqual(jobs["promote"]["needs"], ["prepare", "test", "report", "security", "beta"])
+        self.assertEqual(jobs["promote"]["needs"], ["prepare", "test", "report", "security", "security-status", "beta"])
 
     def test_tests_and_status_writer_share_no_runner_or_test_outputs(self):
         jobs = workflow("beta")["jobs"]
