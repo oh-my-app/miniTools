@@ -18,6 +18,34 @@ def workflow(name):
 
 
 class ReleaseGateTests(unittest.TestCase):
+    def test_sparkle_tools_come_from_the_locked_build_before_signing(self):
+        steps = workflow("beta")["jobs"]["package"]["steps"]
+        build = next(s for s in steps if "--compile-only" in s.get("run", ""))
+        self.assertLess(build["run"].index("--compile-only"),
+                        build["run"].index("bash Scripts/check-sparkle-tools.sh .build/release-arm64"))
+        self.assertLess(steps.index(build), next(i for i, s in enumerate(steps) if "secrets." in str(s)))
+        feed, = [s for s in steps if "generate_appcast" in s.get("run", "")]
+        self.assertEqual(set(feed["env"]), {"SPARKLE_ED_PRIVATE_KEY"})
+        self.assertIn('echo "SPARKLE_TOOLS=$tools" >> "$GITHUB_ENV"', build["run"])
+        self.assertIn("${SPARKLE_TOOLS:?", feed["run"])
+        self.assertNotIn("gh release download", feed["run"])
+        self.assertNotIn("sparkle-project/Sparkle", str(steps))
+
+    def test_both_sparkle_tools_must_be_runnable(self):
+        script = WORKFLOWS.parents[1] / "Scripts/check-sparkle-tools.sh"
+        with tempfile.TemporaryDirectory() as scratch:
+            tools = Path(scratch) / "artifacts/sparkle/Sparkle/bin"
+            tools.mkdir(parents=True)
+            command = ["bash", str(script), scratch]
+            for name in ("generate_appcast", "sign_update"):
+                self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+                tool = tools / name
+                tool.write_text('#!/bin/sh\ntest "$1" = --help\n')
+                tool.chmod(0o755)
+            self.assertEqual(subprocess.check_output(command, text=True).strip(), str(tools))
+            (tools / "sign_update").write_text("#!/bin/sh\nexit 1\n")
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+
     def test_manual_signing_rehearsal_has_no_publication_path(self):
         rehearsal = workflow("signing-rehearsal")
         self.assertEqual(set(rehearsal["on"]), {"workflow_dispatch"})
