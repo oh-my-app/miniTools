@@ -102,6 +102,9 @@ GitHub `Latest` 只指向正式版。所有候选和滚动 `beta` Release 必须
 
 ## 独立安装与旧 Cask 迁移
 
+仓库迁移后，旧版安装器和内置 omcli 启动器不会跟随仓库转移产生的 301 跳转。
+只使用当前主线的安装脚本。已发布的应用仍包含当时的启动器，需更新至包含新地址的签名版本后才能从空缓存下载 omcli。保留归档校验及原仓库数字 ID 限制。
+
 唯一公开脚本为 `https://raw.githubusercontent.com/oh-my-app/miniTools/main/install.sh`。使用者命令和旧 Cask 的手动迁移见 [README](README.md#安装)。本次新增打包和工作流输入，需先审核合入主线，授权后从准确主线 SHA 发起发行。在首个包含启动器的正式版发布前，脚本遇到旧 ZIP 会停止，保留已有安装。
 
 `install.sh` 只接受本仓 Latest 的正式标签和对应资产。它比对 manifest、文件名、SHA-256，限制 ZIP 成员、大小与 Sparkle 链接。仅在临时目录中还原文件，核对版本、应用及两项嵌套程序的签名身份、arm64 和 Gatekeeper 公证结果。安装使用同卷暂存、排他锁及失败回滚。无法安全还原时保留备份并打印位置。脚本不执行下载的程序，不调用 Homebrew。已有命令、其他链接、非官方应用和 Cask 管理的应用不自动覆盖。
@@ -155,7 +158,7 @@ PR 与主线的便携检查运行 `bash Scripts/ci-check.sh portable`，包括�
 且准确 head 最新一轮 `ci.yml` PR 检查在 `macos-26` 实际核对该树和 PR 编号并通过测试时才复用。
 需要 probe 时还要有两个符号校验成功的步骤。修改 CI 策略本身、API 失败或证据不全均重新测试。
 过期 PR 作业可取消。主线不同提交分别检查，避免文档推送取消尚未完成的源码测试。
-日常 `codeql.yml` 仅扫 Actions 和 Ruby。每周及手动始终启动 Swift CodeQL 完整扫描，
+日常 `codeql.yml` 和候选安全作业扫描 Actions、Ruby 和 Python。每周及手动始终启动 Swift CodeQL 完整扫描，
 使用一次干净的 `swift test` 提取，不复用之前的扫描。正式提升仍依赖准确候选的独立质量检查。
 
 源码 PR 合入后可使用受信任 `main` workflow 按合入后的准确 branch head SHA 派发发行，
