@@ -8,9 +8,9 @@ enum AppUpdateChannel: String, CaseIterable {
     var feedURL: URL {
         switch self {
         case .stable:
-            URL(string: "https://github.com/oh-my-brew/miniTools/releases/latest/download/appcast.xml")!
+            URL(string: "https://github.com/oh-my-app/miniTools/releases/latest/download/appcast.xml")!
         case .beta:
-            URL(string: "https://github.com/oh-my-brew/miniTools/releases/download/beta/appcast-beta.xml")!
+            URL(string: "https://github.com/oh-my-app/miniTools/releases/download/beta/appcast-beta.xml")!
         }
     }
 }

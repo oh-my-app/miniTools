@@ -2,8 +2,11 @@ require "shellwords"
 require "tmpdir"
 require_relative "release_metadata"
 
+# Older signed apple-ci tags default to the previous Match repository.
+ENV["MATCH_GIT_URL"] = "git@github.com:oh-my-app/apple-signing.git"
+
 import_from_git(
-  url: "https://github.com/oh-my-infra/apple-ci.git",
+  url: "https://github.com/oh-my-app/apple-ci.git",
   path: "fastlane/Fastfile",
   branch: "v261231.1"
 )
@@ -113,7 +116,7 @@ platform :mac do
   desc "Verify Developer ID signing on the default branch without uploading artifacts"
   lane :signing_rehearsal do
     unless ENV["GITHUB_EVENT_NAME"] == "workflow_dispatch" && ENV["GITHUB_REF"] == "refs/heads/main" &&
-           ENV["GITHUB_REPOSITORY"] == "oh-my-brew/miniTools" && ENV["MINITOOLS_USE_COMPILED_IMAGES"] == "1"
+           ENV["GITHUB_REPOSITORY"] == "oh-my-app/miniTools" && ENV["MINITOOLS_USE_COMPILED_IMAGES"] == "1"
       UI.user_error!("Signing rehearsal requires a manual main build")
     end
     root, version, = mini_tools_release_context(channel: :stable)

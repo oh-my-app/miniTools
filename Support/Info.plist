@@ -33,7 +33,7 @@
 	<key>SUAutomaticallyUpdate</key>
 	<false/>
 	<key>SUFeedURL</key>
-	<string>https://github.com/oh-my-brew/miniTools/releases/latest/download/appcast.xml</string>
+	<string>https://github.com/oh-my-app/miniTools/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>SI7Q1gbm7r8+v3VnFtR3kELRiKtZ7OMQIFKfaqpwvhA=</string>
 	<key>SURequireSignedFeed</key>

@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 
 SPARKLE = 'http://www.andymatuschak.org/xml-namespaces/sparkle'
-REPO = 'https://github.com/oh-my-brew/miniTools/releases/download'
+REPO = 'https://github.com/oh-my-app/miniTools/releases/download'
 
 
 def validate(version):

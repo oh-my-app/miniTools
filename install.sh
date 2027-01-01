@@ -5,7 +5,7 @@ original_path=${PATH:-}
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
 unset CDPATH UNZIP UNZIPOPT ZIPINFO ZIPINFOOPT
 umask 022
-releases=https://github.com/oh-my-brew/miniTools/releases
+releases=https://github.com/oh-my-app/miniTools/releases
 assets=https://release-assets.githubusercontent.com/github-production-release-asset/1304844492/
 team='566UG6DQ7E'
 bundle=com.omzcj.minitools

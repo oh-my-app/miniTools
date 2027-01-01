@@ -13,11 +13,11 @@ permissions:
   contents: read
 env:
   RELEASE_POLICY: >-
-    {"repository":"oh-my-brew/miniTools","product":"miniTools","version_file":"Support/Info.plist","archive":"sparkle-zip","allowed_source":"(?:Sources|Tests/MiniToolsTests)/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_+]+[.]swift|(?:docs/)?[A-Za-z0-9_-]+[.]md"}
+    {"repository":"oh-my-app/miniTools","product":"miniTools","version_file":"Support/Info.plist","archive":"sparkle-zip","allowed_source":"(?:Sources|Tests/MiniToolsTests)/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_+]+[.]swift|(?:docs/)?[A-Za-z0-9_-]+[.]md"}
 jobs:
   prepare:
     if: >-
-      github.repository == 'oh-my-brew/miniTools' &&
+      github.repository == 'oh-my-app/miniTools' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event_name == 'pull_request_target' &&
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: oh-my-infra/release-ci
+          repository: oh-my-app/release-ci
           ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
           path: .release-automation
           persist-credentials: false
@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, ruby]
+        language: [actions, ruby, python]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -171,7 +171,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: oh-my-infra/release-ci
+          repository: oh-my-app/release-ci
           ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
           path: .release-automation
           persist-credentials: false
@@ -300,7 +300,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: oh-my-infra/release-ci
+          repository: oh-my-app/release-ci
           ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
           path: .release-automation
           persist-credentials: false
@@ -340,7 +340,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: oh-my-infra/release-ci
+          repository: oh-my-app/release-ci
           ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
           path: .release-automation
           persist-credentials: false

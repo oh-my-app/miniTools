@@ -5,7 +5,7 @@ import re
 import subprocess
 
 
-REPOSITORY = "oh-my-brew/miniTools"
+REPOSITORY = "oh-my-app/miniTools"
 POLICY = {".github/workflows/ci.yml", "Scripts/ci_scope.py", "Scripts/ci-check.sh"}
 PORTABLE = {
     "AGENTS.md", "DISTRIBUTION.md", "LICENSE", "README.md", "THIRD_PARTY_NOTICES.md",

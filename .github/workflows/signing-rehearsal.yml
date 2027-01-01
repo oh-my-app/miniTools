@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   sign:
-    if: github.repository == 'oh-my-brew/miniTools' && github.ref == 'refs/heads/main'
+    if: github.repository == 'oh-my-app/miniTools' && github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 25
     env:
