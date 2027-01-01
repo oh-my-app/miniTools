@@ -43,11 +43,11 @@ final class AppUpdateTests: XCTestCase {
     func testUpdateChannelsUseSeparateSignedFeedLocations() {
         XCTAssertEqual(
             AppUpdateChannel.stable.feedURL.absoluteString,
-            "https://github.com/oh-my-brew/miniTools/releases/latest/download/appcast.xml"
+            "https://github.com/oh-my-app/miniTools/releases/latest/download/appcast.xml"
         )
         XCTAssertEqual(
             AppUpdateChannel.beta.feedURL.absoluteString,
-            "https://github.com/oh-my-brew/miniTools/releases/download/beta/appcast-beta.xml"
+            "https://github.com/oh-my-app/miniTools/releases/download/beta/appcast-beta.xml"
         )
     }
 }

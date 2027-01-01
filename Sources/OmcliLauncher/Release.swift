@@ -26,7 +26,7 @@ struct Release: Equatable {
 }
 
 struct ReleaseDownload {
-    static let base = "https://github.com/oh-my-brew/omcli/releases"
+    static let base = "https://github.com/oh-my-app/omcli/releases"
     static let limit = 128 * 1024 * 1024
     // One response only. Validate Location before making a second request.
     struct Response {

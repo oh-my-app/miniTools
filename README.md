@@ -1,7 +1,7 @@
 # miniTools
 
-[![主线测试](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml)
+[![主线测试](https://github.com/oh-my-app/miniTools/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oh-my-app/miniTools/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/oh-my-app/miniTools/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/oh-my-app/miniTools/actions/workflows/codeql.yml)
 
 一个面向个人高频场景的轻量级 macOS 菜单栏效率工具，提供剪贴板历史、编码转换、Safari 窗口切换和窗口管理等能力。
 
@@ -10,7 +10,7 @@
 Apple Silicon Mac，macOS 26 或更高版本。使用有权写入 `/Applications` 的登录用户执行，无需 Homebrew 或 Xcode。
 
 ```bash
-curl -qfsSL --proto '=https' https://raw.githubusercontent.com/oh-my-brew/miniTools/main/install.sh | /bin/bash
+curl -qfsSL --proto '=https' https://raw.githubusercontent.com/oh-my-app/miniTools/main/install.sh | /bin/bash
 ```
 
 安装器下载最新正式版，核对校验和、Developer ID 与 Apple 公证后安装到 `/Applications/miniTools.app`。它不会打开应用、请求系统权限或改写 shell 配置。以后可在菜单中用「检查更新…」更新，或退出应用后重新执行安装命令。

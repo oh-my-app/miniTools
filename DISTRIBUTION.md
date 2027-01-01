@@ -35,7 +35,7 @@ gh workflow run beta.yml --ref main --field source_ref=<40位准确源码SHA>
 
 ## 签名、公证与发布资产
 
-Beta、签名预演和共享发行工作流统一使用 Ruby 3.4。升级 Fastlane 时，按 [apple-ci 联合升级流程](https://github.com/oh-my-infra/apple-ci/blob/main/docs/onboarding.md#coordinated-upgrades)
+Beta、签名预演和共享发行工作流统一使用 Ruby 3.4。升级 Fastlane 时，按 [apple-ci 联合升级流程](https://github.com/oh-my-app/apple-ci/blob/main/docs/onboarding.md#coordinated-upgrades)
 同步审核过的 `Gemfile` 和 `Gemfile.lock`，在共享库运行 `scripts/check_callers.rb` 核对签名标签和工作流提交。依赖升级无需发布产品。
 
 `fast_beta` lane 复用只读 Fastlane Match 和固定版本 apple-ci，先构建 arm64 主应用、PowerHelper 和 omcli 启动器、
@@ -82,7 +82,7 @@ CI 不注入运行时 DSN，app、Info.plist 和 PowerHelper 不含凭据。默�
    只上传匹配的三个 UUID 到 `assassinor/minitools` 并等待处理完成。
 3. 在同一发布锁内，`fast_release.py beta` 成功后才调用共享 `scripts/sentry_release.py staging`。
    同一 ZIP 经质量门禁并由 `fast_release.py promote` 提升后才调用 `production`。两次共用
-   `com.omzcj.minitools@<yyMMdd.x>`。核对 `oh-my-brew/miniTools` 仓库、
+   `com.omzcj.minitools@<yyMMdd.x>`。核对 `oh-my-app/miniTools` 仓库、
    Beta 标签与候选 SHA、正式标签与 squash SHA、相同 tree 和两条 deploy。无 token 时仅执行
    本地归档校验，跳过远端 Sentry 操作，不能宣称已上传或已记录。
 4. 回写失败时检查发布状态、标签和制品哈希，再从同一 run 重试失败任务。已发布的 Beta
@@ -102,7 +102,7 @@ GitHub `Latest` 只指向正式版。所有候选和滚动 `beta` Release 必须
 
 ## 独立安装与旧 Cask 迁移
 
-唯一公开脚本为 `https://raw.githubusercontent.com/oh-my-brew/miniTools/main/install.sh`。使用者命令和旧 Cask 的手动迁移见 [README](README.md#安装)。本次新增打包和工作流输入，需先审核合入主线，授权后从准确主线 SHA 发起发行。在首个包含启动器的正式版发布前，脚本遇到旧 ZIP 会停止，保留已有安装。
+唯一公开脚本为 `https://raw.githubusercontent.com/oh-my-app/miniTools/main/install.sh`。使用者命令和旧 Cask 的手动迁移见 [README](README.md#安装)。本次新增打包和工作流输入，需先审核合入主线，授权后从准确主线 SHA 发起发行。在首个包含启动器的正式版发布前，脚本遇到旧 ZIP 会停止，保留已有安装。
 
 `install.sh` 只接受本仓 Latest 的正式标签和对应资产。它比对 manifest、文件名、SHA-256，限制 ZIP 成员、大小与 Sparkle 链接。仅在临时目录中还原文件，核对版本、应用及两项嵌套程序的签名身份、arm64 和 Gatekeeper 公证结果。安装使用同卷暂存、排他锁及失败回滚。无法安全还原时保留备份并打印位置。脚本不执行下载的程序，不调用 Homebrew。已有命令、其他链接、非官方应用和 Cask 管理的应用不自动覆盖。
 

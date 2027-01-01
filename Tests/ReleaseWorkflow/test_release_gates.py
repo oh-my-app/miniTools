@@ -40,7 +40,7 @@ class ReleaseGateTests(unittest.TestCase):
     def test_only_new_writer_labels_or_exact_dispatch_can_request_a_candidate(self):
         beta = workflow("beta")
         policy = json.loads(beta["env"]["RELEASE_POLICY"])
-        self.assertEqual(policy["repository"], "oh-my-brew/miniTools")
+        self.assertEqual(policy["repository"], "oh-my-app/miniTools")
         self.assertEqual(policy["archive"], "sparkle-zip")
         self.assertEqual(policy["version_file"], "Support/Info.plist")
         self.assertRegex("Sources/MiniTools/Feature+Menu.swift", "^" + policy["allowed_source"] + "$")
@@ -51,7 +51,7 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertTrue(beta["on"]["workflow_dispatch"]["inputs"]["source_ref"]["required"])
         self.assertNotIn("allow-unsafe-pr-checkout", str(beta))
         prepare = beta["jobs"]["prepare"]
-        for check in ["github.repository == 'oh-my-brew/miniTools'", "github.event_name == 'workflow_dispatch'",
+        for check in ["github.repository == 'oh-my-app/miniTools'", "github.event_name == 'workflow_dispatch'",
                       "github.event_name == 'pull_request_target'", "github.event.action == 'labeled'",
                       "github.event.label.name == 'release'", "github.event.repository.default_branch",
                       "pull_request.base.ref == github.event.repository.default_branch",
@@ -59,7 +59,7 @@ class ReleaseGateTests(unittest.TestCase):
                       "!startsWith(github.event.pull_request.head.ref, 'release/auto-')"]:
             self.assertIn(check, prepare["if"])
         checkout, request = prepare["steps"]
-        self.assertEqual(checkout["with"]["repository"], "oh-my-infra/release-ci")
+        self.assertEqual(checkout["with"]["repository"], "oh-my-app/release-ci")
         self.assertFalse(checkout["with"]["persist-credentials"])
         self.assertEqual(request["env"]["PROTECTED_RELEASE_REQUEST"], "1")
         self.assertEqual(request["run"], "python3 .release-automation/scripts/fast_release.py prepare")
@@ -79,7 +79,7 @@ class ReleaseGateTests(unittest.TestCase):
             self.assertEqual(jobs[job]["if"], "needs.prepare.outputs.candidate != ''")
         for job in ["test", "security"]:
             self.assertEqual(jobs[job]["steps"][0]["with"]["ref"], "${{ needs.prepare.outputs.candidate }}")
-        self.assertEqual(jobs["security"]["strategy"]["matrix"]["language"], ["actions", "ruby"])
+        self.assertEqual(jobs["security"]["strategy"]["matrix"]["language"], ["actions", "ruby", "python"])
         scan = jobs["security"]["steps"][-1]["with"]
         self.assertEqual(scan["sha"], "${{ needs.prepare.outputs.candidate }}")
         self.assertEqual(scan["ref"], "refs/heads/release/auto-${{ github.run_id }}")
@@ -134,7 +134,7 @@ class ReleaseGateTests(unittest.TestCase):
         for job in ("prepare", "beta", "promote"):
             for step in jobs[job]["steps"]:
                 if step.get("uses", "").startswith("actions/checkout@"):
-                    self.assertEqual(step["with"]["repository"], "oh-my-infra/release-ci")
+                    self.assertEqual(step["with"]["repository"], "oh-my-app/release-ci")
 
     def test_required_pr_check_defaults_to_macos_and_uses_the_base_policy(self):
         ci, codeql = workflow("ci"), workflow("codeql")
@@ -168,11 +168,11 @@ class ReleaseGateTests(unittest.TestCase):
 
     def test_only_scheduled_and_manual_runs_trace_swift_and_candidates_always_test(self):
         codeql = workflow("codeql")
-        self.assertIn("main", codeql["on"]["push"]["branches"])
+        self.assertEqual(codeql["on"]["push"]["branches"], ["main"])
         self.assertIn("workflow_dispatch", codeql["on"])
         self.assertIn("schedule", codeql["on"])
         self.assertNotIn("if", codeql["jobs"]["analyze"])
-        self.assertEqual(codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"], ["actions", "ruby"])
+        self.assertEqual(codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"], ["actions", "ruby", "python"])
         self.assertNotIn("scope", codeql["jobs"])
         swift = codeql["jobs"]["analyze-swift"]
         self.assertEqual(swift["if"], "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'")
