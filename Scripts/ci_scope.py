@@ -55,7 +55,7 @@ def tested_merge(base, head, mode):
     # A successful check name alone does not identify the tested PR merge tree.
     pr, = api(f"commits/{head}/pulls")
     if not (pr["merged_at"] and pr["merge_commit_sha"] == head and pr["base"]["sha"] == base
-            and pr["base"]["ref"] == "master" and pr["base"]["repo"]["full_name"] == REPOSITORY
+            and pr["base"]["ref"] == "main" and pr["base"]["repo"]["full_name"] == REPOSITORY
             and pr["head"]["repo"]["full_name"] == REPOSITORY):
         return False
     sha = pr["head"]["sha"]
@@ -96,7 +96,7 @@ def select(env):
         paths = changed(base, head)
         mode = scope(paths)
         if (mode != "portable" and paths and not paths & POLICY and env["GITHUB_REPOSITORY"] == REPOSITORY
-                and env["GITHUB_REF"] == "refs/heads/master" and tested_merge(base, head, mode)):
+                and env["GITHUB_REF"] == "refs/heads/main" and tested_merge(base, head, mode)):
             return "reuse"
         return mode
     return "probe"

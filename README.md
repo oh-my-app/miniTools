@@ -1,7 +1,7 @@
 # miniTools
 
-[![主线测试](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml/badge.svg?branch=master)](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml)
+[![主线测试](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oh-my-brew/miniTools/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/oh-my-brew/miniTools/actions/workflows/codeql.yml)
 
 一个面向个人高频场景的轻量级 macOS 菜单栏效率工具，提供剪贴板历史、编码转换、Safari 窗口切换和窗口管理等能力。
 
@@ -10,7 +10,7 @@
 Apple Silicon Mac，macOS 26 或更高版本。使用有权写入 `/Applications` 的登录用户执行，无需 Homebrew 或 Xcode。
 
 ```bash
-curl -qfsSL --proto '=https' https://raw.githubusercontent.com/oh-my-brew/miniTools/master/install.sh | /bin/bash
+curl -qfsSL --proto '=https' https://raw.githubusercontent.com/oh-my-brew/miniTools/main/install.sh | /bin/bash
 ```
 
 安装器下载最新正式版，核对校验和、Developer ID 与 Apple 公证后安装到 `/Applications/miniTools.app`。它不会打开应用、请求系统权限或改写 shell 配置。以后可在菜单中用「检查更新…」更新，或退出应用后重新执行安装命令。
@@ -166,7 +166,7 @@ miniTools 默认关闭 Sentry。“设置 → 通用 → 诊断”显示状态�
 Beta可安装后即可体验；必需检查通过后自动将同一ZIP提升为正式Release，不等待人工批准，
 不重新构建、签名或公证。已取代候选不得提升。
 
-维护者可以为同仓、已就绪的开发 PR 添加 `release` 标签。授权只适用于加标签时的提交，推送新提交后需重新加标签。构建脚本、依赖或工作流的修改应先审核合入 `master`，再从主线按准确 SHA 派发。
+维护者可以为同仓、已就绪的开发 PR 添加 `release` 标签。授权只适用于加标签时的提交，推送新提交后需重新加标签。构建脚本、依赖或工作流的修改应先审核合入 `main`，再从主线按准确 SHA 派发。
 
 “检查 Beta 更新…”体验候选，“检查更新…”读取稳定Release；两个通道都不后台自动检查。
 签名、候选身份和失败恢复见 [DISTRIBUTION.md](DISTRIBUTION.md)。

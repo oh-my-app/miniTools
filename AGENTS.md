@@ -58,10 +58,10 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 
 - 公开入口为仓库根 `install.sh`。只使用系统工具验证本仓最新正式包。现有 Cask、未知应用或命令、冲突链接不得自动删除。保持 `/Applications/miniTools.app/Contents/Helpers/omcli` 与用户命令链接稳定。安装与 GUI 均不得引导下载 Go 程序。仅直接执行启动器时复用受控的用户缓存或下载已核验的 omcli 稳定版。测试只用临时根、合成包和替身命令。正式发行须用安装脚本只读复验公证后的实际 ZIP。
 
-- brew-ci 使用 `VERSION_SCHEME=compact` 按上海日期分配 `yyMMdd.x`，序号跨日递增。用两段版本命名公开制品、标签、应用展示和 Sentry release。Apple 短版本补 `.0`，Sparkle 内部版本为 `20${version}.${GITHUB_RUN_NUMBER}`。更新源调整展示后都要重新签名并验签。不可把源码 plist 用作编号计数器。
+- release-ci 使用 `VERSION_SCHEME=compact` 按上海日期分配 `yyMMdd.x`，序号跨日递增。用两段版本命名公开制品、标签、应用展示和 Sentry release。Apple 短版本补 `.0`，Sparkle 内部版本为 `20${version}.${GITHUB_RUN_NUMBER}`。更新源调整展示后都要重新签名并验签。不可把源码 plist 用作编号计数器。
 
 - 发行入口、候选身份与失败恢复统一见 [DISTRIBUTION.md](DISTRIBUTION.md)，从准确源码请求Actions独立候选。
-- 默认分支 `beta.yml` 只接受 `pull_request_target` 的 `labeled` 或手动准确 SHA。固定版 brew-ci 通过 `PROTECTED_RELEASE_REQUEST=1` 复核同仓、writer 和当次授权的 PR head。更新 head 必须重新加 `release` 标签。不得在准备、回写或发布作业执行 PR 代码。候选测试仅有只读权限，独立 Linux 作业回写准确 SHA 的必需状态。只对自动候选版本提交启用 `CANDIDATE_SKIP_PR_CI=1`，候选仍须实际测试和 CodeQL。
+- 默认分支 `beta.yml` 只接受 `pull_request_target` 的 `labeled` 或手动准确 SHA。固定版 release-ci 通过 `PROTECTED_RELEASE_REQUEST=1` 复核同仓、writer 和当次授权的 PR head。更新 head 必须重新加 `release` 标签。不得在准备、回写或发布作业执行 PR 代码。候选测试仅有只读权限，独立 Linux 作业回写准确 SHA 的必需状态。只对自动候选版本提交启用 `CANDIDATE_SKIP_PR_CI=1`，候选仍须实际测试和 CodeQL。
 - 打包以工作流的受信主线 SHA 为 HEAD。只载入允许的普通源码、文档与保留版本的 plist，核对候选 tree。加载凭据前完成编译，签名不启动候选程序、不执行候选脚本或测试、不使用共享构建缓存。Beta 只下载打包作业返回的制品 ID。
 - Beta构建与质量检查并行；必需检查通过后自动提升同一ZIP，不等人工批准、不依赖发布代理。
 - 保留Developer ID、Team ID、helper身份、Apple公证、stapling、Sparkle签名与必要CI；取消额外Git标签签名门禁不改变应用签名要求。
@@ -108,4 +108,9 @@ CODE_SIGN_IDENTITY="Apple Development: Name (TEAMID)" ./Scripts/build-app.sh
 - 用户可见行为、默认值、权限或发行方式发生变化时，同步更新 README、DISTRIBUTION 和本文件中对应部分。
 - Sentry Cocoa 使用 SwiftPM 的 `SentrySPM`，默认关闭。仅主程序允许用户在指定设备明确配置 `~/Library/Application Support/com.omzcj.minitools/Monitoring/sentry.conf`，属主、权限、链接、ACL 和格式必须严格验证。应用只能写 `disabled`，正常退出不可改变持久授权。文件不存在时保留 `SENTRY_DSN` 启动注入（读取后移除）和“通用 → 诊断”仅本次安全输入。无效文件或停用标记禁止回退。`SENTRY_DISABLED=1` 优先。环境与 release 只允许进程环境覆盖。DSN 禁止写入 Info.plist、app、偏好、钥匙串、全局环境、日志、回复、CI 或仓库，不传给 helper。文件测试只用临时目录及合成值。
 - 只允许固定错误码与脱敏崩溃，错误采样 100%，四项固定操作的耗时采样 5%。不得上传剪贴板、用户输入、应用标识、路径、请求、环境变量、参数或任意上下文。仅在 staging 验证 `sentry_test=true` 的合成事件。CI 用回环接收器和临时缓存，不发送真实事件。真实验证须单独核对项目、源码 SHA、Issue 和告警隔离。
-- 发行须核对最终 ZIP 中主程序、PowerHelper 和 omcli 启动器与独立 dSYM 的 arm64 UUID。配置 `SENTRY_AUTH_TOKEN` 时通过固定 CLI 上传到 `assassinor/minitools`。用固定 brew-ci 脚本在 Beta 成功后记录 staging、同一 ZIP 正式提升后记录 production，见 `DISTRIBUTION.md`。CI 回环、符号上传与 deploy 不能代替桌面运行时验收。
+- 发行须核对最终 ZIP 中主程序、PowerHelper 和 omcli 启动器与独立 dSYM 的 arm64 UUID。配置 `SENTRY_AUTH_TOKEN` 时通过固定 CLI 上传到 `assassinor/minitools`。用固定 release-ci 脚本在 Beta 成功后记录 staging、同一 ZIP 正式提升后记录 production，见 `DISTRIBUTION.md`。CI 回环、符号上传与 deploy 不能代替桌面运行时验收。
+
+## 提交、合入和恢复
+
+- 从最新 `main` 开短分支，提交前核对差异。通过 PR 核对准确 head 的必需检查，解决讨论后 squash 合入，再核对合入提交的主线检查。交接附提交、运行和未验证项。
+- 发布需另有授权。只对准确 SHA 请求一次，新提交重新授权。失败先核对原 run、`release-state`、候选 PR、标签和制品摘要，确认可重试后再恢复原 run。不要重复分配版本或覆盖制品。

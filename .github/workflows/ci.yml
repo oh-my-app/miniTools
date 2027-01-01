@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -48,7 +48,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             if [[ "$REQUESTED" == true ]]; then mode=probe; else mode=swift; fi
             echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_BASE_REF" == master ]] && git cat-file -e "$BASE_SHA:Scripts/ci_scope.py" 2>/dev/null &&
+          elif [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_BASE_REF" == main ]] && git cat-file -e "$BASE_SHA:Scripts/ci_scope.py" 2>/dev/null &&
             git show "$BASE_SHA:Scripts/ci_scope.py" > "$RUNNER_TEMP/policy.py"; then
             python3 -I "$RUNNER_TEMP/policy.py"
           else

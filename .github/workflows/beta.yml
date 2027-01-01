@@ -7,10 +7,13 @@ on:
         required: true
         type: string
   pull_request_target:
-    branches: [master]
+    branches: [main]
     types: [labeled]
 permissions:
   contents: read
+env:
+  RELEASE_POLICY: >-
+    {"repository":"oh-my-brew/miniTools","product":"miniTools","version_file":"Support/Info.plist","archive":"sparkle-zip","allowed_source":"(?:Sources|Tests/MiniToolsTests)/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_+]+[.]swift|(?:docs/)?[A-Za-z0-9_-]+[.]md"}
 jobs:
   prepare:
     if: >-
@@ -37,8 +40,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: oh-my-infra/brew-ci
-          ref: aebdec7270d8741d111fd34b64d2926e15b95e1c
+          repository: oh-my-infra/release-ci
+          ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
           path: .release-automation
           persist-credentials: false
       - name: Reserve latest candidate and isolated version PR
@@ -95,7 +98,7 @@ jobs:
             'select(.candidate == $sha and (.run_id|tostring) == $run) | .pr | numbers' <<<"$RELEASE_JSON")
           gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" |
             jq -e --arg sha "$CANDIDATE" --arg repo "$GITHUB_REPOSITORY" --arg run "$GITHUB_RUN_ID" \
-              '.state == "open" and .draft == false and .base.ref == "master" and
+              '.state == "open" and .draft == false and .base.ref == "main" and
                .head.repo.full_name == $repo and .head.ref == ("release/auto-" + $run) and .head.sha == $sha' >/dev/null
           state=failure
           if [[ "$OUTCOME" == success ]]; then state=success; fi
@@ -168,8 +171,8 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: oh-my-infra/brew-ci
-          ref: aebdec7270d8741d111fd34b64d2926e15b95e1c
+          repository: oh-my-infra/release-ci
+          ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
           path: .release-automation
           persist-credentials: false
       - name: Reject superseded candidates before build or signing
@@ -297,8 +300,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: oh-my-infra/brew-ci
-          ref: aebdec7270d8741d111fd34b64d2926e15b95e1c
+          repository: oh-my-infra/release-ci
+          ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
           path: .release-automation
           persist-credentials: false
       - name: Require the signing job's immutable artifact ID
@@ -337,8 +340,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: oh-my-infra/brew-ci
-          ref: aebdec7270d8741d111fd34b64d2926e15b95e1c
+          repository: oh-my-infra/release-ci
+          ref: 0c302857670c9df2b95563ab6b9789d2fa29e799
           path: .release-automation
           persist-credentials: false
       - name: Protected merge and same-artifact automatic promotion
